@@ -5,12 +5,12 @@ const prisma = new PrismaClient()
 
 async function main() {
   // Create admin user
-  const adminPassword = await hash('admin123', 12)
+  const adminPassword = await hash('stdoutstdin', 12)
   const admin = await prisma.user.upsert({
-    where: { email: 'admin@example.com' },
+    where: { email: 'admin@trav.com' },
     update: {},
     create: {
-      email: 'admin@example.com',
+      email: 'admin@trav.com',
       name: 'Admin User',
       password: adminPassword,
       role: 'ADMIN',
@@ -75,12 +75,17 @@ async function main() {
     })
   }
 
-  // Create sample preset prompts
+  // Create sample preset prompts (associated with admin user)
   await prisma.presetPrompt.upsert({
-    where: { id: 'default-portrait' },
+    where: { 
+      userId_name: {
+        userId: admin.id,
+        name: 'Default Portrait Style'
+      }
+    },
     update: {},
     create: {
-      id: 'default-portrait',
+      userId: admin.id,
       name: 'Default Portrait Style',
       prompt: 'Professional portrait photography, high resolution, natural lighting, clean background, focus on face and upper body',
       isActive: true,
@@ -88,10 +93,15 @@ async function main() {
   })
 
   await prisma.presetPrompt.upsert({
-    where: { id: 'bridal-style' },
+    where: { 
+      userId_name: {
+        userId: admin.id,
+        name: 'Bridal Collection Style'
+      }
+    },
     update: {},
     create: {
-      id: 'bridal-style',
+      userId: admin.id,
       name: 'Bridal Collection Style',
       prompt: 'Elegant bridal photography, soft romantic lighting, detailed saree textures, traditional jewelry, festive atmosphere',
       isActive: true,
@@ -99,7 +109,7 @@ async function main() {
   })
 
   console.log('Database seeded successfully!')
-  console.log('Admin credentials: admin@example.com / admin123')
+  console.log('Admin credentials: admin@trav.com / stdoutstdin')
   console.log('User credentials: user@example.com / user123')
 }
 

@@ -72,12 +72,14 @@ export class OpenRouterAPIError extends Error {
 
 export async function generateVirtualTryOn(
   modelImageBase64: string,
-  sareeImageBase64: string
+  sareeImageBase64: string,
+  apiKey?: string
 ): Promise<string> {
-  const apiKey = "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"
+  // Use provided API key or fall back to environment variable
+  const finalApiKey = apiKey || process.env.OPENROUTER_API_KEY
 
-  if (!apiKey) {
-    throw new OpenRouterAPIError('OPENROUTER_API_KEY environment variable is not set. Please add it to your .env.local file.')
+  if (!finalApiKey) {
+    throw new OpenRouterAPIError('API key is required. Please provide an API key or set OPENROUTER_API_KEY environment variable.')
   }
 
   console.log('🚀 Starting virtual try-on generation with OpenRouter Gemini 3 Pro...')
@@ -111,12 +113,12 @@ export async function generateVirtualTryOn(
     ]
 
     console.log('📡 Sending request to OpenRouter API...')
-    console.log('🔑 Using API key (first 10 chars):', apiKey.substring(0, 10) + '...')
+    console.log('🔑 Using API key (first 10 chars):', finalApiKey.substring(0, 10) + '...')
 
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${apiKey}`,
+        'Authorization': `Bearer ${finalApiKey}`,
         'Content-Type': 'application/json',
         'X-Title': 'Virtual Saree Try-On App'
       },

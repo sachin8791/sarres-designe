@@ -75,7 +75,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     set((state) => ({
       sessions: state.sessions.map(s =>
         s.id === sessionId
-          ? { ...s, modelImages: [...s.modelImages, ...images].slice(0, 2) } // Max 2 model images
+          ? { ...s, modelImages: [...s.modelImages, ...images].slice(0, 3) } // Max 3 model images
           : s
       ),
     }));
@@ -95,7 +95,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     set((state) => ({
       sessions: state.sessions.map(s =>
         s.id === sessionId
-          ? { ...s, sareeImages: [...s.sareeImages, ...images] }
+          ? { ...s, sareeImages: [...s.sareeImages, ...images].slice(0, 10) } // Max 10 saree images
           : s
       ),
     }));

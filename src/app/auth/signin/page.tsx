@@ -51,10 +51,7 @@ export default function SignIn() {
             Sign in to your account
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Or{' '}
-            <Link href="/auth/signup" className="font-medium text-blue-600 hover:text-blue-500">
-              create a new account
-            </Link>
+            Contact your administrator to create an account
           </p>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>

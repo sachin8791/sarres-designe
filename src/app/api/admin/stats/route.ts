@@ -75,27 +75,17 @@ export async function GET(request: NextRequest) {
       hourlyBreakdown[record.hour] += record.requests
     })
 
-    // Get user stats
+    // Get user stats with proper request counts
     const userStats = await prisma.user.findMany({
       select: {
         id: true,
         name: true,
+        shopName: true,
         email: true,
-        _count: {
-          select: {
-            usageRecords: {
-              where: {
-                date: {
-                  gte: todayStart,
-                  lte: todayEnd,
-                },
-              },
-            },
-          },
-        },
         usageRecords: {
           select: {
             requests: true,
+            date: true,
           },
         },
         updatedAt: true,
@@ -103,16 +93,34 @@ export async function GET(request: NextRequest) {
     })
 
     const formattedUserStats = userStats.map(user => {
-      const todayRequests = user._count.usageRecords
+      // Calculate today's requests
+      const todayRequests = user.usageRecords
+        .filter(record => {
+          const recordDate = new Date(record.date)
+          return recordDate >= todayStart && recordDate <= todayEnd
+        })
+        .reduce((sum, record) => sum + record.requests, 0)
+
+      // Calculate total requests
       const totalRequests = user.usageRecords.reduce((sum, record) => sum + record.requests, 0)
+
+      // Get last active date from usage records
+      const lastUsageRecord = user.usageRecords
+        .filter(r => r.requests > 0)
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0]
+      
+      const lastActive = lastUsageRecord 
+        ? new Date(lastUsageRecord.date).toISOString().split('T')[0]
+        : user.updatedAt.toISOString().split('T')[0]
 
       return {
         id: user.id,
-        name: user.name || 'Unknown',
+        name: user.name || user.shopName || 'Unknown',
+        shopName: user.shopName || '',
         email: user.email,
         requestsToday: todayRequests,
         totalRequests,
-        lastActive: user.updatedAt.toISOString().split('T')[0],
+        lastActive,
       }
     }).sort((a, b) => b.requestsToday - a.requestsToday)
 
