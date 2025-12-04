@@ -7,6 +7,6 @@ export default defineConfig({
   },
   datasource: {
     provider: 'sqlite',
-    url: 'file:./dev.db',
+    url: "postgresql://neondb_owner:npg_DcY5IeMFlr7z@ep-patient-sea-ahcvndgu-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
   },
 })
