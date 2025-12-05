@@ -27,7 +27,7 @@ export function DashboardLayout() {
             <Card className="w-full max-w-2xl bg-white border-gray-200 shadow-md">
               <CardHeader className="text-center pb-4 bg-gray-50/50">
                 <CardTitle className="text-xl sm:text-2xl lg:text-3xl mb-2 text-gray-900">
-                  Welcome to Virtual Saree Try-On
+                  Welcome to Jhalak AI
                 </CardTitle>
                 <CardDescription className="text-sm sm:text-base text-gray-600">
                   Create a new session to start trying on sarees virtually for your customers.

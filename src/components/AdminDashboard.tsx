@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Users, BarChart3, Settings, Clock, TrendingUp, UserCheck, Plus, X, Edit2, BarChart } from 'lucide-react'
+import { Users, BarChart3, Settings, Clock, TrendingUp, UserCheck, Plus, X, Edit2, BarChart, ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { BarChart as RechartsBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell } from 'recharts'
+import Link from 'next/link'
 
 interface AdminStats {
   totalUsers: number
@@ -30,7 +32,8 @@ export function AdminDashboard() {
     shopName: '',
     email: '',
     password: '',
-    apiKey: ''
+    apiKey: '',
+    model: 'google/gemini-2.5-flash-image' as 'google/gemini-2.5-flash-image' | 'google/gemini-3-pro-image-preview'
   })
   const [createUserError, setCreateUserError] = useState('')
   const [createUserLoading, setCreateUserLoading] = useState(false)
@@ -42,12 +45,14 @@ export function AdminDashboard() {
     shopName: string
     email: string
     apiKey: string
+    model: string
   } | null>(null)
   const [editUserForm, setEditUserForm] = useState({
     shopName: '',
     email: '',
     password: '',
-    apiKey: ''
+    apiKey: '',
+    model: 'google/gemini-2.5-flash-image' as 'google/gemini-2.5-flash-image' | 'google/gemini-3-pro-image-preview'
   })
   const [editUserError, setEditUserError] = useState('')
   const [editUserLoading, setEditUserLoading] = useState(false)
@@ -107,12 +112,13 @@ export function AdminDashboard() {
       }
 
       // Reset form and close modal
-      setCreateUserForm({ shopName: '', email: '', password: '', apiKey: '' })
+      setCreateUserForm({ shopName: '', email: '', password: '', apiKey: '', model: 'google/gemini-2.5-flash-image' })
       setShowCreateUserModal(false)
       
       // Refresh stats
       await fetchAdminStats()
     } catch (error) {
+      console.error('Failed to create user:', error)
       setCreateUserError('An error occurred. Please try again.')
     } finally {
       setCreateUserLoading(false)
@@ -128,13 +134,15 @@ export function AdminDashboard() {
           id: user.id,
           shopName: user.shopName || '',
           email: user.email,
-          apiKey: user.apiKey || ''
+          apiKey: user.apiKey || '',
+          model: user.model || 'google/gemini-2.5-flash-image'
         })
         setEditUserForm({
           shopName: user.shopName || '',
           email: user.email,
           password: '', // Don't pre-fill password
-          apiKey: user.apiKey || ''
+          apiKey: user.apiKey || '',
+          model: (user.model as 'google/gemini-2.5-flash-image' | 'google/gemini-3-pro-image-preview') || 'google/gemini-2.5-flash-image'
         })
         setShowEditUserModal(true)
         setEditUserError('')
@@ -172,6 +180,7 @@ export function AdminDashboard() {
       setEditingUser(null)
       await fetchAdminStats()
     } catch (error) {
+      console.error('Failed to update user:', error)
       setEditUserError('An error occurred. Please try again.')
     } finally {
       setEditUserLoading(false)
@@ -205,22 +214,22 @@ export function AdminDashboard() {
     subtitle?: string
     trend?: string
   }) => (
-    <div className="bg-white rounded-lg border border-gray-200 p-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center">
-          <div className="p-2 bg-blue-100 rounded-lg">
-            <Icon className="w-6 h-6 text-blue-600" />
+    <div className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center min-w-0 flex-1">
+          <div className="p-2 bg-blue-100 rounded-lg shrink-0">
+            <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" />
           </div>
-          <div className="ml-4">
-            <p className="text-sm font-medium text-gray-600">{title}</p>
-            <p className="text-2xl font-bold text-gray-900">{value}</p>
-            {subtitle && <p className="text-sm text-gray-500">{subtitle}</p>}
+          <div className="ml-3 sm:ml-4 min-w-0 flex-1">
+            <p className="text-xs sm:text-sm font-medium text-gray-600 truncate">{title}</p>
+            <p className="text-xl sm:text-2xl font-bold text-gray-900">{value}</p>
+            {subtitle && <p className="text-xs sm:text-sm text-gray-500 truncate">{subtitle}</p>}
           </div>
         </div>
         {trend && (
-          <div className="flex items-center text-green-600">
-            <TrendingUp className="w-4 h-4 mr-1" />
-            <span className="text-sm font-medium">{trend}</span>
+          <div className="flex items-center text-green-600 shrink-0 ml-2">
+            <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4 mr-1" />
+            <span className="text-xs sm:text-sm font-medium">{trend}</span>
           </div>
         )}
       </div>
@@ -244,6 +253,17 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-8">
+      {/* Back Button */}
+      <Link href="/">
+        <Button
+          variant="outline"
+          className="flex items-center space-x-2 text-gray-700 hover:text-gray-900 border-gray-300"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Generation</span>
+        </Button>
+      </Link>
+
       {/* Navigation Tabs */}
       <div className="bg-white rounded-lg border border-gray-200">
         <nav className="flex space-x-8 px-6">
@@ -272,7 +292,7 @@ export function AdminDashboard() {
       {activeTab === 'overview' && (
         <div className="space-y-8">
           {/* Key Metrics */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             <StatCard
               title="Total Users"
               value={stats?.totalUsers || 0}
@@ -302,24 +322,74 @@ export function AdminDashboard() {
           {/* Hourly Activity Chart */}
           <div className="bg-white rounded-lg border border-gray-200 p-6">
             <h3 className="text-lg font-medium text-gray-900 mb-4">Today&apos;s Hourly Activity</h3>
-            <div className="grid grid-cols-6 md:grid-cols-12 gap-2">
-              {Array.from({ length: 24 }, (_, hour) => (
-                <div key={hour} className="text-center">
-                  <div className="text-xs text-gray-500 mb-1">{hour}:00</div>
-                  <div className="h-12 bg-gray-100 rounded flex items-end justify-center">
-                    <div
-                      className="bg-blue-500 rounded-b w-full max-w-6"
-                      style={{
-                        height: `${Math.min((stats?.hourlyBreakdown?.[hour] || 0) * 3, 48)}px`
-                      }}
-                    ></div>
-                  </div>
-                  <div className="text-xs text-gray-600 mt-1">
-                    {stats?.hourlyBreakdown?.[hour] || 0}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ResponsiveContainer width="100%" height={300}>
+              <AreaChart
+                data={Array.from({ length: 24 }, (_, hour) => ({
+                  hour: `${hour}:00`,
+                  requests: stats?.hourlyBreakdown?.[hour] || 0
+                }))}
+                margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="colorRequests" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8}/>
+                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis 
+                  dataKey="hour" 
+                  tick={{ fontSize: 12 }}
+                  interval={1}
+                />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip 
+                  formatter={(value: number) => [`${value} requests`, 'Requests']}
+                  labelStyle={{ color: '#374151' }}
+                />
+                <Legend />
+                <Area 
+                  type="monotone" 
+                  dataKey="requests" 
+                  stroke="#3b82f6" 
+                  fillOpacity={1} 
+                  fill="url(#colorRequests)"
+                  name="Requests"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* User Requests Distribution Chart */}
+          <div className="bg-white rounded-lg border border-gray-200 p-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-4">User Requests Distribution</h3>
+            <ResponsiveContainer width="100%" height={300}>
+              <RechartsBarChart
+                data={stats?.userStats.slice(0, 10).map(user => ({
+                  name: (user.shopName || user.name || 'Unknown').substring(0, 15),
+                  today: user.requestsToday,
+                  total: user.totalRequests
+                })) || []}
+                margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis 
+                  dataKey="name" 
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                  tick={{ fontSize: 12 }}
+                />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip 
+                  formatter={(value: number) => [`${value} requests`, '']}
+                  labelStyle={{ color: '#374151' }}
+                />
+                <Legend />
+                <Bar dataKey="today" fill="#10b981" name="Today" />
+                <Bar dataKey="total" fill="#6366f1" name="Total" />
+              </RechartsBarChart>
+            </ResponsiveContainer>
           </div>
 
           {/* Top Users */}
@@ -492,7 +562,7 @@ export function AdminDashboard() {
               <button
                 onClick={() => {
                   setShowCreateUserModal(false)
-                  setCreateUserForm({ shopName: '', email: '', password: '', apiKey: '' })
+                  setCreateUserForm({ shopName: '', email: '', password: '', apiKey: '', model: 'google/gemini-2.5-flash-image' })
                   setCreateUserError('')
                 }}
                 className="text-gray-400 hover:text-gray-600"
@@ -562,6 +632,22 @@ export function AdminDashboard() {
                 />
               </div>
 
+              <div>
+                <label htmlFor="model" className="block text-sm font-medium text-gray-700 mb-1">
+                  Model
+                </label>
+                <select
+                  id="model"
+                  required
+                  value={createUserForm.model}
+                  onChange={(e) => setCreateUserForm({ ...createUserForm, model: e.target.value as 'google/gemini-2.5-flash-image' | 'google/gemini-3-pro-image-preview' })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="google/gemini-2.5-flash-image">Google: Gemini 2.5 Flash Image (Nano Banana)</option>
+                  <option value="google/gemini-3-pro-image-preview">Google: Nano Banana Pro (Gemini 3 Pro Image Preview)</option>
+                </select>
+              </div>
+
               {createUserError && (
                 <div className="text-red-600 text-sm">{createUserError}</div>
               )}
@@ -572,7 +658,7 @@ export function AdminDashboard() {
                   variant="outline"
                   onClick={() => {
                     setShowCreateUserModal(false)
-                    setCreateUserForm({ shopName: '', email: '', password: '', apiKey: '' })
+                    setCreateUserForm({ shopName: '', email: '', password: '', apiKey: '', model: 'google/gemini-2.5-flash-image' })
                     setCreateUserError('')
                   }}
                   className="flex-1"
@@ -602,7 +688,7 @@ export function AdminDashboard() {
                 onClick={() => {
                   setShowEditUserModal(false)
                   setEditingUser(null)
-                  setEditUserForm({ shopName: '', email: '', password: '', apiKey: '' })
+                  setEditUserForm({ shopName: '', email: '', password: '', apiKey: '', model: 'google/gemini-2.5-flash-image' })
                   setEditUserError('')
                 }}
                 className="text-gray-400 hover:text-gray-600"
@@ -671,6 +757,22 @@ export function AdminDashboard() {
                 />
               </div>
 
+              <div>
+                <label htmlFor="editModel" className="block text-sm font-medium text-gray-700 mb-1">
+                  Model
+                </label>
+                <select
+                  id="editModel"
+                  required
+                  value={editUserForm.model}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, model: e.target.value as 'google/gemini-2.5-flash-image' | 'google/gemini-3-pro-image-preview' })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="google/gemini-2.5-flash-image">Google: Gemini 2.5 Flash Image (Nano Banana)</option>
+                  <option value="google/gemini-3-pro-image-preview">Google: Nano Banana Pro (Gemini 3 Pro Image Preview)</option>
+                </select>
+              </div>
+
               {editUserError && (
                 <div className="text-red-600 text-sm">{editUserError}</div>
               )}
@@ -682,7 +784,7 @@ export function AdminDashboard() {
                   onClick={() => {
                     setShowEditUserModal(false)
                     setEditingUser(null)
-                    setEditUserForm({ shopName: '', email: '', password: '', apiKey: '' })
+                    setEditUserForm({ shopName: '', email: '', password: '', apiKey: '', model: 'google/gemini-2.5-flash-image' })
                     setEditUserError('')
                   }}
                   className="flex-1"
@@ -756,27 +858,83 @@ export function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Hourly Breakdown */}
+                {/* Hourly Activity Chart */}
                 <div className="bg-white rounded-lg border border-gray-200 p-6">
                   <h4 className="text-lg font-medium text-gray-900 mb-4">Today&apos;s Hourly Activity</h4>
-                  <div className="grid grid-cols-6 md:grid-cols-12 gap-2">
-                    {Array.from({ length: 24 }, (_, hour) => (
-                      <div key={hour} className="text-center">
-                        <div className="text-xs text-gray-500 mb-1">{hour}:00</div>
-                        <div className="h-12 bg-gray-100 rounded flex items-end justify-center">
-                          <div
-                            className="bg-blue-500 rounded-b w-full max-w-6"
-                            style={{
-                              height: `${Math.min((statsModalData.stats.hourlyBreakdown[hour] || 0) * 20, 48)}px`
-                            }}
-                          ></div>
-                        </div>
-                        <div className="text-xs text-gray-600 mt-1">
-                          {statsModalData.stats.hourlyBreakdown[hour] || 0}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <ResponsiveContainer width="100%" height={300}>
+                    <AreaChart
+                      data={Object.entries(statsModalData.stats.hourlyBreakdown).map(([hour, count]) => ({
+                        hour: `${hour}:00`,
+                        requests: count
+                      }))}
+                      margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
+                    >
+                      <defs>
+                        <linearGradient id="colorUserRequests" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.8}/>
+                          <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis 
+                        dataKey="hour" 
+                        tick={{ fontSize: 12 }}
+                        interval={1}
+                      />
+                      <YAxis tick={{ fontSize: 12 }} />
+                      <Tooltip 
+                        formatter={(value: number) => [`${value} requests`, 'Requests']}
+                        labelStyle={{ color: '#374151', fontSize: 12 }}
+                      />
+                      <Legend />
+                      <Area 
+                        type="monotone" 
+                        dataKey="requests" 
+                        stroke="#8b5cf6" 
+                        fillOpacity={1} 
+                        fill="url(#colorUserRequests)"
+                        name="Requests"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+
+                {/* Requests Distribution Pie Chart */}
+                <div className="bg-white rounded-lg border border-gray-200 p-6">
+                  <h4 className="text-lg font-medium text-gray-900 mb-4">Requests Distribution</h4>
+                  <ResponsiveContainer width="100%" height={300}>
+                    <PieChart>
+                      <Pie
+                        data={[
+                          { name: 'Today', value: statsModalData.stats.today },
+                          { name: 'This Week', value: statsModalData.stats.thisWeek - statsModalData.stats.today },
+                          { name: 'This Month', value: statsModalData.stats.thisMonth - statsModalData.stats.thisWeek },
+                          { name: 'Earlier', value: statsModalData.stats.allTime - statsModalData.stats.thisMonth }
+                        ].filter(item => item.value > 0)}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                        outerRadius={100}
+                        fill="#8884d8"
+                        dataKey="value"
+                      >
+                        {[
+                          { name: 'Today', value: statsModalData.stats.today },
+                          { name: 'This Week', value: statsModalData.stats.thisWeek - statsModalData.stats.today },
+                          { name: 'This Month', value: statsModalData.stats.thisMonth - statsModalData.stats.thisWeek },
+                          { name: 'Earlier', value: statsModalData.stats.allTime - statsModalData.stats.thisMonth }
+                        ].filter(item => item.value > 0).map((entry, index) => {
+                          const COLORS = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b'];
+                          return <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />;
+                        })}
+                      </Pie>
+                      <Tooltip 
+                        formatter={(value: number) => `${value} requests`}
+                      />
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
                 </div>
 
                 {/* Last Active */}

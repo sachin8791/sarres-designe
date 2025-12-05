@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { generateVirtualTryOn, OpenRouterAPIError } from '@/lib/openrouter'
+import { generateVirtualTryOn, GeminiAPIError, validateModel, type GeminiModel } from '@/lib/gemini'
 
 // Fallback API key
-const FALLBACK_API_KEY = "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"
+const FALLBACK_API_KEY = process.env.GEMINI_API_KEY || ""
 
 export async function POST(request: NextRequest) {
   try {
@@ -18,11 +18,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Get user's API key from database
+    // Get user's API key and model from database
+    // Note: Using type assertion because Prisma client types may be out of sync
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { apiKey: true, email: true, role: true }
-    })
+    }) as { apiKey: string | null; email: string; role: string; model: string | null } | null
 
     const { modelImageBase64, sareeImageBase64 } = await request.json()
 
@@ -33,14 +33,17 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Determine which API key to use
-    let apiKeyToUse = user?.apiKey || FALLBACK_API_KEY
-    let usingFallback = !user?.apiKey
+    // Determine which API key and model to use
+    const apiKeyToUse = user?.apiKey || FALLBACK_API_KEY
+    const usingFallback = !user?.apiKey
+    // Validate and normalize the model to ensure it's valid
+    const modelToUse: GeminiModel = validateModel(user?.model ?? null)
 
-    // Print API key to terminal for verification
+    // Print API key and model to terminal for verification
     console.log('='.repeat(60))
     console.log(`🔑 User: ${user?.email || 'Unknown'}`)
     console.log(`🔑 Role: ${user?.role || 'Unknown'}`)
+    console.log(`🤖 Model: ${modelToUse}`)
     if (user?.apiKey) {
       console.log(`🔑 User API Key (full): ${user.apiKey}`)
       console.log(`🔑 User API Key (first 20 chars): ${user.apiKey.substring(0, 20)}...`)
@@ -54,11 +57,12 @@ export async function POST(request: NextRequest) {
     console.log(`🔑 Fallback: ${usingFallback ? 'YES' : 'NO'}`)
     console.log('='.repeat(60))
 
-    // Try to generate with user's API key (or fallback)
+    // Try to generate with user's API key and model (or fallback)
     try {
       const resultImage = await generateVirtualTryOn(
         modelImageBase64,
         sareeImageBase64,
+        modelToUse,
         apiKeyToUse
       )
 
@@ -69,13 +73,14 @@ export async function POST(request: NextRequest) {
       })
     } catch (error) {
       // If user's API key failed and we haven't tried fallback yet, retry with fallback
-      if (!usingFallback && user?.apiKey && error instanceof OpenRouterAPIError) {
+      if (!usingFallback && user?.apiKey && error instanceof GeminiAPIError) {
         console.log('⚠️  User API key failed, retrying with fallback API key...')
         
         try {
           const resultImage = await generateVirtualTryOn(
             modelImageBase64,
             sareeImageBase64,
+            modelToUse,
             FALLBACK_API_KEY
           )
 

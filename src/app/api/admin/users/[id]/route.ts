@@ -29,6 +29,7 @@ export async function GET(
         shopName: true,
         role: true,
         apiKey: true,
+        model: true,
         createdAt: true,
         updatedAt: true,
       }
@@ -68,7 +69,7 @@ export async function PUT(
     }
 
     const { id } = await params
-    const { shopName, email, password, apiKey } = await request.json()
+    const { shopName, email, password, apiKey, model } = await request.json()
 
     // Build update data object
     const updateData: {
@@ -77,6 +78,7 @@ export async function PUT(
       email?: string
       password?: string
       apiKey?: string
+      model?: string
     } = {}
 
     if (shopName !== undefined) {
@@ -108,6 +110,10 @@ export async function PUT(
       updateData.apiKey = apiKey
     }
 
+    if (model !== undefined) {
+      updateData.model = model
+    }
+
     const user = await prisma.user.update({
       where: { id },
       data: updateData,
@@ -118,6 +124,7 @@ export async function PUT(
         shopName: true,
         role: true,
         apiKey: true,
+        model: true,
         createdAt: true,
         updatedAt: true,
       }

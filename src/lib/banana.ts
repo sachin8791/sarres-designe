@@ -1,5 +1,5 @@
 /**
- * OpenRouter API Integration for Virtual Saree Try-On using Gemini 3 Pro
+ * OpenRouter API Integration for Jhalak AI using Gemini 3 Pro
  *
  * Setup Instructions:
  * 1. Sign up at https://openrouter.ai
@@ -51,7 +51,7 @@ export async function generateVirtualTryOn(
   modelImageBase64: string,
   sareeImageBase64: string
 ): Promise<string> {
-  const apiKey = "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"
+  const apiKey = ""
 
   if (!apiKey) {
     throw new OpenRouterAPIError('OPENROUTER_API_KEY environment variable is not set. Please add it to your .env.local file.')
@@ -93,7 +93,7 @@ export async function generateVirtualTryOn(
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': process.env.NEXTAUTH_URL || 'http://localhost:3000',
-        'X-Title': 'Virtual Saree Try-On App'
+        'X-Title': 'Jhalak AI App'
       },
       body: JSON.stringify({
         model: "google/gemini-3-pro-image-preview",

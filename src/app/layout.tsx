@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Virtual Saree Try-On",
-  description: "Multi-customer virtual saree try-on application for sales professionals",
+  title: "Jhalak AI",
+  description: "Multi-customer Jhalak AI application for sales professionals",
 };
 
 export default function RootLayout({

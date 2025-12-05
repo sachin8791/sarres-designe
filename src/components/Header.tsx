@@ -21,7 +21,7 @@ export function Header() {
         <div className="flex h-14 sm:h-16 items-center justify-between">
           <div className="flex items-center gap-2 sm:gap-4">
             <h1 className="text-base sm:text-lg lg:text-xl font-semibold text-gray-900 truncate">
-              Virtual Saree Try-On
+              Jhalak AI
             </h1>
           </div>
 

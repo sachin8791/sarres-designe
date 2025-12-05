@@ -1,6 +1,6 @@
-# Virtual Saree Try-On
+# Jhalak AI
 
-A multi-customer virtual saree try-on application designed for sales professionals. Manage multiple customer sessions simultaneously on a single device, process virtual try-on requests, and share results via WhatsApp.
+A multi-customer Jhalak AI application designed for sales professionals. Manage multiple customer sessions simultaneously on a single device, process virtual try-on requests, and share results via WhatsApp.
 
 ## Features
 
@@ -130,7 +130,7 @@ After running the setup, you can log in with these test accounts:
 
 ## OpenRouter API Integration
 
-The application integrates with OpenRouter using Google Gemini 3 Pro for virtual saree try-on analysis.
+The application integrates with OpenRouter using Google Gemini 3 Pro for Jhalak AI analysis.
 
 ### Setup
 

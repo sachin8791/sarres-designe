@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { shopName, email, password, apiKey } = await request.json()
+    const { shopName, email, password, apiKey, model } = await request.json()
 
     // Validate input
     if (!shopName || !email || !password || !apiKey) {
@@ -48,6 +48,7 @@ export async function POST(request: NextRequest) {
         shopName,
         password: hashedPassword,
         apiKey,
+        model: model || 'google/gemini-2.5-flash-image',
         role: 'USER',
       },
       select: {

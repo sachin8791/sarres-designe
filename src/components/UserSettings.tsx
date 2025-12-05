@@ -1,7 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { BarChart3, Calendar, Clock } from 'lucide-react'
+import { BarChart3, Calendar, Clock, ArrowLeft } from 'lucide-react'
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
+import Link from 'next/link'
+import { Button } from '@/components/ui/Button'
 
 interface UsageStats {
   today: number
@@ -73,6 +76,17 @@ export function UserSettings({ }: UserSettingsProps) {
 
   return (
     <div className="space-y-8">
+      {/* Back Button */}
+      <Link href="/">
+        <Button
+          variant="outline"
+          className="flex items-center space-x-2 text-gray-700 hover:text-gray-900 border-gray-300"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Generation</span>
+        </Button>
+      </Link>
+
       {/* Usage Analytics */}
       <div>
         <div className="flex items-center space-x-2 mb-6">
@@ -101,57 +115,85 @@ export function UserSettings({ }: UserSettingsProps) {
           />
         </div>
 
-        {/* Hourly Breakdown */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
+        {/* Hourly Activity Chart */}
+        <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">Today&apos;s Hourly Activity</h3>
-          <div className="grid grid-cols-6 md:grid-cols-12 gap-2">
-            {Array.from({ length: 24 }, (_, hour) => (
-              <div key={hour} className="text-center">
-                <div className="text-xs text-gray-500 mb-1">{hour}:00</div>
-                <div className="h-8 bg-gray-100 rounded flex items-end justify-center">
-                  <div
-                    className="bg-blue-500 rounded-b w-full max-w-6"
-                    style={{
-                      height: `${Math.min((stats?.hourlyBreakdown?.[hour] || 0) * 20, 32)}px`
-                    }}
-                  ></div>
-                </div>
-                <div className="text-xs text-gray-600 mt-1">
-                  {stats?.hourlyBreakdown?.[hour] || 0}
-                </div>
-              </div>
-            ))}
-          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <AreaChart
+              data={Array.from({ length: 24 }, (_, hour) => ({
+                hour: `${hour}:00`,
+                requests: stats?.hourlyBreakdown?.[hour] || 0
+              }))}
+              margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
+            >
+              <defs>
+                <linearGradient id="colorRequests" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8}/>
+                  <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis 
+                dataKey="hour" 
+                tick={{ fontSize: 12 }}
+                interval={1}
+              />
+              <YAxis tick={{ fontSize: 12 }} />
+              <Tooltip 
+                formatter={(value: number) => [`${value} requests`, 'Requests']}
+                labelStyle={{ color: '#374151' }}
+              />
+              <Legend />
+              <Area 
+                type="monotone" 
+                dataKey="requests" 
+                stroke="#3b82f6" 
+                fillOpacity={1} 
+                fill="url(#colorRequests)"
+                name="Requests"
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
-      </div>
 
-      {/* Account Settings */}
-      <div>
-        <h2 className="text-xl font-semibold text-gray-900 mb-6">Account Settings</h2>
+        {/* Requests Distribution Chart */}
         <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Change Password
-              </label>
-              <p className="text-sm text-gray-500 mb-4">
-                For security reasons, password changes are not available through the web interface.
-                Please contact your administrator if you need to change your password.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Account Status
-              </label>
-              <div className="flex items-center space-x-2">
-                <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                <span className="text-sm text-gray-600">Active</span>
-              </div>
-            </div>
-          </div>
+          <h3 className="text-lg font-medium text-gray-900 mb-4">Requests Distribution</h3>
+          <ResponsiveContainer width="100%" height={300}>
+            <PieChart>
+              <Pie
+                data={[
+                  { name: 'Today', value: stats?.today || 0 },
+                  { name: 'This Week', value: (stats?.thisWeek || 0) - (stats?.today || 0) },
+                  { name: 'This Month', value: (stats?.thisMonth || 0) - (stats?.thisWeek || 0) }
+                ].filter(item => item.value > 0)}
+                cx="50%"
+                cy="50%"
+                labelLine={false}
+                label={({ name, percent }) => `${name}: ${( percent || 0 * 100).toFixed(0)}%`}
+                outerRadius={100}
+                fill="#8884d8"
+                dataKey="value"
+              >
+                {[
+                  { name: 'Today', value: stats?.today || 0 },
+                  { name: 'This Week', value: (stats?.thisWeek || 0) - (stats?.today || 0) },
+                  { name: 'This Month', value: (stats?.thisMonth || 0) - (stats?.thisWeek || 0) }
+                ].filter(item => item.value > 0).map((entry, index) => {
+                  const COLORS = ['#10b981', '#3b82f6', '#8b5cf6'];
+                  return <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />;
+                })}
+              </Pie>
+              <Tooltip 
+                formatter={(value: number) => `${value} requests`}
+              />
+              <Legend />
+            </PieChart>
+          </ResponsiveContainer>
         </div>
       </div>
+
+      
     </div>
   )
 }

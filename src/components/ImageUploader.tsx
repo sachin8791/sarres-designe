@@ -1,42 +1,54 @@
 'use client';
 
-import { useCallback, useState } from 'react';
-import { useDropzone } from 'react-dropzone';
-import { Upload, X, User, Shirt, Loader, CheckCircle, AlertCircle } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { Upload, X, User, Shirt, Loader, CheckCircle, AlertCircle, Camera, Image as ImageIcon } from 'lucide-react';
 import { CustomerSession } from '@/types';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useSession } from 'next-auth/react';
-import { fileToBase64 } from '@/lib/openrouter';
+import { fileToBase64 } from '@/lib/gemini';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface ImageUploaderProps {
   session: CustomerSession;
 }
+
+// Helper function to detect mobile devices
+const isMobileDevice = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  
+  const userAgent = navigator.userAgent || navigator.vendor || (window as any).opera;
+  
+  // Check for mobile devices
+  const mobileRegex = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i;
+  const isMobile = mobileRegex.test(userAgent.toLowerCase());
+  
+  // Also check for touch support (tablets)
+  const hasTouchScreen = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  
+  // Check screen width (additional check for tablets)
+  const isSmallScreen = window.innerWidth <= 1024;
+  
+  return isMobile || (hasTouchScreen && isSmallScreen);
+};
 
 export function ImageUploader({ session }: ImageUploaderProps) {
   const { addModelImages, removeModelImage, addSareeImages, removeSareeImage, addResults } = useSessionStore();
   const { data: authSession } = useSession();
   const [isGenerating, setIsGenerating] = useState(false);
   const [popupMessage, setPopupMessage] = useState<{ type: 'success' | 'error', message: string } | null>(null);
+  const [showUploadDialog, setShowUploadDialog] = useState<'model' | 'saree' | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+  const modelFileInputRef = useRef<HTMLInputElement>(null);
+  const sareeFileInputRef = useRef<HTMLInputElement>(null);
 
-  const onModelDrop = useCallback((acceptedFiles: File[]) => {
-    const remainingSlots = 3 - session.modelImages.length;
-    if (remainingSlots > 0) {
-      addModelImages(session.id, acceptedFiles.slice(0, remainingSlots));
-    }
-  }, [session.id, session.modelImages.length, addModelImages]);
-
-  const onSareeDrop = useCallback((acceptedFiles: File[]) => {
-    const currentCount = session.sareeImages.length;
-    const remainingSlots = 10 - currentCount;
-    if (remainingSlots > 0) {
-      addSareeImages(session.id, acceptedFiles.slice(0, remainingSlots));
-    }
-  }, [session.id, session.sareeImages.length, addSareeImages]);
+  // Check if device is mobile on mount
+  useEffect(() => {
+    setIsMobile(isMobileDevice());
+  }, []);
 
   const showPopup = (type: 'success' | 'error', message: string) => {
     setPopupMessage({ type, message });
@@ -158,25 +170,58 @@ export function ImageUploader({ session }: ImageUploaderProps) {
     }
   };
 
-  const { getRootProps: getModelRootProps, getInputProps: getModelInputProps, isDragActive: isModelDragActive } = useDropzone({
-    onDrop: onModelDrop,
-    accept: {
-      'image/*': ['.jpeg', '.jpg', '.png', '.webp']
-    },
-    multiple: true,
-    maxFiles: 3,
-    disabled: session.modelImages.length >= 3,
-  });
+  const handleCameraCapture = (type: 'model' | 'saree') => {
+    const input = type === 'model' ? modelFileInputRef.current : sareeFileInputRef.current;
+    if (input) {
+      input.setAttribute('capture', 'environment');
+      input.click();
+    }
+    setShowUploadDialog(null);
+  };
 
-  const { getRootProps: getSareeRootProps, getInputProps: getSareeInputProps, isDragActive: isSareeDragActive } = useDropzone({
-    onDrop: onSareeDrop,
-    accept: {
-      'image/*': ['.jpeg', '.jpg', '.png', '.webp']
-    },
-    multiple: true,
-    maxFiles: 10,
-    disabled: session.sareeImages.length >= 10,
-  });
+  const handleGallerySelect = (type: 'model' | 'saree') => {
+    const input = type === 'model' ? modelFileInputRef.current : sareeFileInputRef.current;
+    if (input) {
+      input.removeAttribute('capture');
+      input.click();
+    }
+    setShowUploadDialog(null);
+  };
+
+  const handleUploadClick = (type: 'model' | 'saree', e: React.MouseEvent) => {
+    e.stopPropagation();
+    
+    // Only show dialog on mobile devices
+    if (isMobile) {
+      setShowUploadDialog(type);
+    } else {
+      // On desktop, directly trigger file input
+      const input = type === 'model' ? modelFileInputRef.current : sareeFileInputRef.current;
+      if (input) {
+        input.click();
+      }
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'model' | 'saree') => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) {
+      if (type === 'model') {
+        const remainingSlots = 3 - session.modelImages.length;
+        if (remainingSlots > 0) {
+          addModelImages(session.id, files.slice(0, remainingSlots));
+        }
+      } else {
+        const currentCount = session.sareeImages.length;
+        const remainingSlots = 10 - currentCount;
+        if (remainingSlots > 0) {
+          addSareeImages(session.id, files.slice(0, remainingSlots));
+        }
+      }
+    }
+    // Reset input value to allow selecting the same file again
+    e.target.value = '';
+  };
 
   const renderImagePreview = (file: File, index: number, type: 'model' | 'saree') => (
     <div key={index} className="relative group">
@@ -187,10 +232,12 @@ export function ImageUploader({ session }: ImageUploaderProps) {
       />
       <button
         onClick={() => type === 'model' ? removeModelImage(session.id, index) : removeSareeImage(session.id, index)}
-        className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg hover:bg-destructive/90"
+        className={`absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1.5 shadow-lg hover:bg-destructive/90 transition-opacity ${
+          isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+        }`}
         aria-label={`Remove ${type} image ${index + 1}`}
       >
-        <X className="w-3 h-3" />
+        <X className="w-3 h-3 sm:w-4 sm:h-4" />
       </button>
     </div>
   );
@@ -223,30 +270,30 @@ export function ImageUploader({ session }: ImageUploaderProps) {
             </div>
           )}
 
-          {/* Model Dropzone */}
+          {/* Model Upload Button */}
           {session.modelImages.length < 3 && (
-            <div
-              {...getModelRootProps()}
-              className={cn(
-                "border-2 border-dashed rounded-lg p-4 sm:p-6 lg:p-8 text-center cursor-pointer transition-all bg-gray-50",
-                isModelDragActive
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-300 hover:border-blue-400 hover:bg-blue-50/50'
-              )}
-            >
-              <input {...getModelInputProps()} />
-              <Upload className={cn(
-                "mx-auto mb-2 sm:mb-3 transition-colors",
-                isModelDragActive ? "w-8 h-8 sm:w-10 sm:h-10 text-blue-600" : "w-6 h-6 sm:w-8 sm:h-8 text-gray-400"
-              )} />
-              <p className="text-xs sm:text-sm text-gray-700 font-medium mb-1">
-                {isModelDragActive
-                  ? 'Drop the model images here...'
-                  : 'Drag & drop model images, or click to select'}
-              </p>
-              <p className="text-[10px] sm:text-xs text-gray-500">
+            <div className="flex flex-col items-center justify-center py-6">
+              <Button
+                type="button"
+                onClick={(e) => handleUploadClick('model', e)}
+                variant="outline"
+                size="lg"
+                className="flex items-center gap-3 px-8 py-6 text-base font-medium border-2 border-blue-300 hover:border-blue-500 hover:bg-blue-50 transition-colors"
+              >
+                <Upload className="w-5 h-5 text-blue-600" />
+                <span className="text-gray-700">Upload Model Images</span>
+              </Button>
+              <p className="text-xs text-gray-500 mt-3">
                 PNG, JPG, JPEG, WebP up to 10MB each (max 3 images)
               </p>
+              <input
+                ref={modelFileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => handleFileInputChange(e, 'model')}
+              />
             </div>
           )}
         </CardContent>
@@ -278,30 +325,30 @@ export function ImageUploader({ session }: ImageUploaderProps) {
             </div>
           )}
 
-          {/* Saree Dropzone */}
+          {/* Saree Upload Button */}
           {session.sareeImages.length < 10 && (
-            <div
-              {...getSareeRootProps()}
-              className={cn(
-                "border-2 border-dashed rounded-lg p-4 sm:p-6 lg:p-8 text-center cursor-pointer transition-all bg-gray-50",
-                isSareeDragActive
-                  ? 'border-purple-500 bg-purple-50'
-                  : 'border-gray-300 hover:border-purple-400 hover:bg-purple-50/50'
-              )}
-            >
-              <input {...getSareeInputProps()} />
-              <Upload className={cn(
-                "mx-auto mb-2 sm:mb-3 transition-colors",
-                isSareeDragActive ? "w-8 h-8 sm:w-10 sm:h-10 text-purple-600" : "w-6 h-6 sm:w-8 sm:h-8 text-gray-400"
-              )} />
-              <p className="text-xs sm:text-sm text-gray-700 font-medium mb-1">
-                {isSareeDragActive
-                  ? 'Drop the saree images here...'
-                  : 'Drag & drop saree images, or click to select'}
-              </p>
-              <p className="text-[10px] sm:text-xs text-gray-500">
+            <div className="flex flex-col items-center justify-center py-6">
+              <Button
+                type="button"
+                onClick={(e) => handleUploadClick('saree', e)}
+                variant="outline"
+                size="lg"
+                className="flex items-center gap-3 px-8 py-6 text-base font-medium border-2 border-purple-300 hover:border-purple-500 hover:bg-purple-50 transition-colors"
+              >
+                <Upload className="w-5 h-5 text-purple-600" />
+                <span className="text-gray-700">Upload Saree Images</span>
+              </Button>
+              <p className="text-xs text-gray-500 mt-3">
                 PNG, JPG, JPEG, WebP up to 10MB each (max 10 images)
               </p>
+              <input
+                ref={sareeFileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => handleFileInputChange(e, 'saree')}
+              />
             </div>
           )}
         </CardContent>
@@ -330,6 +377,36 @@ export function ImageUploader({ session }: ImageUploaderProps) {
           </Button>
         </div>
       )}
+
+      {/* Upload Dialog */}
+      <Dialog open={showUploadDialog !== null} onOpenChange={(open) => !open && setShowUploadDialog(null)}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Upload {showUploadDialog === 'model' ? 'Model' : 'Saree'} Image</DialogTitle>
+            <DialogDescription>
+              Choose how you want to upload the image
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4 py-4">
+            <Button
+              onClick={() => showUploadDialog && handleCameraCapture(showUploadDialog)}
+              variant="outline"
+              className="flex flex-col items-center justify-center h-24 gap-2"
+            >
+              <Camera className="w-6 h-6" />
+              <span>Camera</span>
+            </Button>
+            <Button
+              onClick={() => showUploadDialog && handleGallerySelect(showUploadDialog)}
+              variant="outline"
+              className="flex flex-col items-center justify-center h-24 gap-2"
+            >
+              <ImageIcon className="w-6 h-6" />
+              <span>Gallery</span>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Popup Notification */}
       {popupMessage && (
