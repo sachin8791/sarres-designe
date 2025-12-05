@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "set -a && source .env.local && set +a && next dev",
-    "build": "next build",
+    "build": "npx prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
     "db:seed": "tsx prisma/seed.ts",
