@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { Users, BarChart3, Settings, Clock, TrendingUp, UserCheck, Plus, X, Edit2, BarChart, ArrowLeft } from 'lucide-react'
+import { DEFAULT_SYSTEM_PROMPT } from '@/lib/gemini'
 import { Button } from '@/components/ui/Button'
-import { BarChart as RechartsBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell } from 'recharts'
+import { BarChart as RechartsBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell } from 'recharts'
 import Link from 'next/link'
 
 interface AdminStats {
@@ -57,6 +58,12 @@ export function AdminDashboard() {
   const [editUserError, setEditUserError] = useState('')
   const [editUserLoading, setEditUserLoading] = useState(false)
 
+  // System prompt state
+  const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [saveSuccess, setSaveSuccess] = useState(false)
+
   // Stats modal state
   const [showStatsModal, setShowStatsModal] = useState(false)
   const [statsModalData, setStatsModalData] = useState<{
@@ -74,7 +81,64 @@ export function AdminDashboard() {
 
   useEffect(() => {
     fetchAdminStats()
+    fetchSystemPrompt()
   }, [])
+
+  const fetchSystemPrompt = async () => {
+    try {
+      const response = await fetch('/api/admin/system-prompt')
+      if (response.ok) {
+        const data = await response.json()
+        setSystemPrompt(data.prompt || DEFAULT_SYSTEM_PROMPT)
+      } else {
+        setSystemPrompt(DEFAULT_SYSTEM_PROMPT)
+        setSaveError('Using default prompt. Could not load saved prompt from server.')
+      }
+    } catch (error) {
+      console.error('Failed to fetch system prompt:', error)
+      setSaveError('Failed to load system prompt. Using default prompt.')
+      setSystemPrompt(DEFAULT_SYSTEM_PROMPT)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleSavePrompt = async () => {
+    if (!systemPrompt.trim()) return
+    
+    setIsSaving(true)
+    setSaveError('')
+    setSaveSuccess(false)
+    
+    try {
+      const response = await fetch('/api/admin/system-prompt', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prompt: systemPrompt }),
+      })
+      
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.error || 'Failed to save prompt')
+      }
+      
+      setSaveSuccess(true)
+      // Hide success message after 3 seconds
+      setTimeout(() => setSaveSuccess(false), 3000)
+    } catch (error) {
+      console.error('Error saving prompt:', error)
+      setSaveError(error instanceof Error ? error.message : 'Failed to save prompt. Please try again.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleResetPrompt = async () => {
+    setSystemPrompt(DEFAULT_SYSTEM_PROMPT)
+    // Don't save automatically, let the user decide to save
+  }
 
   const fetchAdminStats = async () => {
     try {
@@ -520,33 +584,77 @@ export function AdminDashboard() {
       {/* Prompts Tab */}
       {activeTab === 'prompts' && (
         <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-medium text-gray-900">Preset Prompts Management</h3>
-            <Button>Add Preset Prompt</Button>
+          <div className="mb-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">System Prompt Management</h3>
+            <p className="text-sm text-gray-600">
+              Edit the system prompt that will be used for all image generations
+            </p>
           </div>
 
-          <div className="space-y-4">
-            <div className="border border-gray-200 rounded-lg p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-medium text-gray-900">Default Portrait Style</h4>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Applied to all users unless overridden by user-specific prompts
-                  </p>
-                </div>
-                <Button variant="outline" size="sm">Edit</Button>
+          <div className="space-y-6">
+            <div className="border border-gray-200 rounded-lg p-6 bg-gray-50">
+              <div className="flex items-center justify-between mb-4">
+                <h4 className="font-medium text-gray-900">System Prompt</h4>
               </div>
+              
+              <div className="space-y-4">
+                <div className="relative">
+                  <textarea
+                    id="system-prompt"
+                    rows={12}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
+                    placeholder="Enter system prompt here..."
+                    value={systemPrompt}
+                    onChange={(e) => setSystemPrompt(e.target.value)}
+                  />
+                </div>
+                
+                <div className="flex justify-end space-x-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleResetPrompt}
+                    disabled={isSaving}
+                    className="px-4 py-2"
+                  >
+                    Reset to Default
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleSavePrompt}
+                    disabled={isSaving || !systemPrompt.trim()}
+                  >
+                    {isSaving ? 'Saving...' : 'Save Prompt'}
+                  </Button>
+                </div>
+              </div>
+              
+              {saveError && (
+                <div className="mt-4 p-3 bg-red-50 text-red-700 text-sm rounded-md">
+                  {saveError}
+                </div>
+              )}
+              
+              {saveSuccess && (
+                <div className="mt-4 p-3 bg-green-50 text-green-700 text-sm rounded-md">
+                  Prompt saved successfully!
+                </div>
+              )}
             </div>
-
-            <div className="border border-gray-200 rounded-lg p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-medium text-gray-900">Bridal Collection Style</h4>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Specialized prompt for bridal saree try-ons
+            
+            <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4">
+              <div className="flex">
+                <div className="shrink-0">
+                  <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <div className="ml-3">
+                  <p className="text-sm text-yellow-700">
+                    This prompt will be used as the system instruction for all image generations. 
+                    Be careful when making changes as it affects all users.
                   </p>
                 </div>
-                <Button variant="outline" size="sm">Edit</Button>
               </div>
             </div>
           </div>

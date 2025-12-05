@@ -1,3 +1,5 @@
+import { getActiveSystemPrompt } from './prompts'
+
 /**
  * Gemini API Integration for Jhalak AI using Nano Banana models
  *
@@ -10,6 +12,8 @@
  * 2. Add to .env.local:
  *    GEMINI_API_KEY=your-api-key
  */
+
+export const DEFAULT_SYSTEM_PROMPT = `You are a virtual fashion stylist. Analyze these two images: the first is a person, the second is a garment. Generate an image showing how the person would look wearing that garment. The image should show the person with the garment properly fitted, matching colors, patterns, and fabric texture. Create a realistic virtual try-on visualization.`
 
 export type GeminiModel = 'google/gemini-2.5-flash-image' | 'google/gemini-3-pro-image-preview'
 
@@ -42,24 +46,31 @@ export function validateModel(model: string | null | undefined): GeminiModel {
   
   // Map common incorrect names to valid ones
   if (normalizedModel.includes('nano-banana-pro') || normalizedModel.includes('banana-pro')) {
-    console.warn(`⚠️  Invalid model name "${model}" detected, using ${GEMINI_MODELS.NANO_BANANA_PRO} instead`)
+    console.warn(`Invalid model name "${model}" detected, using ${GEMINI_MODELS.NANO_BANANA_PRO} instead`)
     return GEMINI_MODELS.NANO_BANANA_PRO
   }
   
   if (normalizedModel.includes('flash') || normalizedModel.includes('nano-banana')) {
-    console.warn(`⚠️  Invalid model name "${model}" detected, using ${GEMINI_MODELS.FLASH_IMAGE} instead`)
+    console.warn(`Invalid model name "${model}" detected, using ${GEMINI_MODELS.FLASH_IMAGE} instead`)
     return GEMINI_MODELS.FLASH_IMAGE
   }
   
   // Default fallback
-  console.warn(`⚠️  Unknown model name "${model}" detected, using default ${GEMINI_MODELS.FLASH_IMAGE}`)
+  console.warn(`Unknown model name "${model}" detected, using default ${GEMINI_MODELS.FLASH_IMAGE}`)
   return GEMINI_MODELS.FLASH_IMAGE
 }
 
-interface GeminiImagePart {
+interface GeminiInlineImagePart {
   inlineData: {
     mimeType: string
     data: string
+  }
+}
+
+interface GeminiFilePart {
+  file_data: {
+    mime_type: string
+    file_uri: string
   }
 }
 
@@ -67,7 +78,7 @@ interface GeminiTextPart {
   text: string
 }
 
-type GeminiPart = GeminiImagePart | GeminiTextPart
+type GeminiPart = GeminiInlineImagePart | GeminiTextPart | GeminiFilePart
 
 interface GeminiContent {
   role: 'user' | 'model'
@@ -135,31 +146,89 @@ export async function generateVirtualTryOn(
   
   console.log('🚀 Starting virtual try-on generation with Gemini API...')
   if (model !== validatedModel) {
-    console.log(`📦 Model corrected: "${model}" -> "${validatedModel}"`)
+    console.log(`Model corrected: "${model}" -> "${validatedModel}"`)
   }
-  console.log(`📦 Using model: ${validatedModel}`)
+  console.log(`Using model: ${validatedModel}`)
+
+  const parseBase64Image = (input: string) => {
+    // Supports plain base64 strings or data URLs
+    const dataUrlMatch = input.match(/^data:([^;]+);base64,(.+)$/)
+    if (dataUrlMatch && dataUrlMatch[2]) {
+      return {
+        mimeType: dataUrlMatch[1] || 'image/jpeg',
+        base64Data: dataUrlMatch[2],
+      }
+    }
+    // Fallback: assume input is raw base64 JPEG
+    return {
+      mimeType: 'image/jpeg',
+      base64Data: input,
+    }
+  }
+
+  const uploadToGemini = async (base64: string, mimeType: string) => {
+    const uploadUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?uploadType=media&key=${finalApiKey}`
+    const binary = Buffer.from(base64, 'base64')
+
+    const response = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': mimeType,
+      },
+      body: binary,
+    })
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '')
+      throw new GeminiAPIError(
+        `Gemini file upload failed: ${response.status} ${response.statusText} - ${errText || 'Unknown error'}`,
+      )
+    }
+
+    const uploadResult = await response.json().catch(() => null)
+    const fileUri = uploadResult?.file?.uri || uploadResult?.file_uri
+    if (!fileUri) {
+      throw new GeminiAPIError('Gemini file upload succeeded but no file URI was returned', uploadResult)
+    }
+
+    return { fileUri, mimeType }
+  }
 
   try {
-    // Prepare the content for Gemini API
+    // Upload images to Gemini files API to avoid huge inline payloads
+    const [{ base64Data: modelBase64, mimeType: modelMime }, { base64Data: sareeBase64, mimeType: sareeMime }] = [
+      parseBase64Image(modelImageBase64),
+      parseBase64Image(sareeImageBase64),
+    ]
+
+    const [modelUpload, sareeUpload] = await Promise.all([
+      uploadToGemini(modelBase64, modelMime),
+      uploadToGemini(sareeBase64, sareeMime),
+    ])
+
+    // Get the active system prompt
+    const systemPrompt = await getActiveSystemPrompt()
+    
+    // Prepare the content for Gemini API using file_data references
     const contents: GeminiContent[] = [
       {
         role: 'user',
         parts: [
           {
-            text: 'You are a virtual fashion stylist. Analyze these two images: the first is a person, the second is a saree. Generate an image showing how the person would look wearing that saree. The image should show the person with the saree draped properly, matching colors, patterns, and fabric texture. Create a realistic virtual try-on visualization.'
+            text: systemPrompt
           },
           {
-            inlineData: {
-              mimeType: 'image/jpeg',
-              data: modelImageBase64
-            }
+            file_data: {
+              mime_type: modelUpload.mimeType,
+              file_uri: modelUpload.fileUri,
+            },
           },
           {
-            inlineData: {
-              mimeType: 'image/jpeg',
-              data: sareeImageBase64
-            }
-          }
+            file_data: {
+              mime_type: sareeUpload.mimeType,
+              file_uri: sareeUpload.fileUri,
+            },
+          },
         ]
       }
     ]
@@ -191,7 +260,7 @@ export async function generateVirtualTryOn(
 
     if (!response.ok) {
       const errorData: GeminiError = await response.json().catch(() => ({ error: { code: response.status, message: 'Unknown error', status: 'UNKNOWN' } }))
-      console.error('❌ Gemini API error:', errorData)
+      console.error('Gemini API error:', errorData)
       throw new GeminiAPIError(
         `Gemini API request failed: ${response.status} ${response.statusText} - ${errorData.error.message}`,
         errorData
@@ -199,10 +268,10 @@ export async function generateVirtualTryOn(
     }
 
     const data: GeminiResponse = await response.json()
-    console.log('✅ Gemini API response received')
+    console.log('Gemini API response received')
 
     if (!data.candidates || data.candidates.length === 0) {
-      console.error('❌ No candidates in response:', data)
+      console.error('No candidates in response:', data)
       throw new GeminiAPIError('No response candidates received from Gemini API', data)
     }
 
@@ -212,7 +281,7 @@ export async function generateVirtualTryOn(
     // Check for generated image in response
     for (const part of parts) {
       if (part.inlineData && part.inlineData.data) {
-        console.log('🖼 Using generated image from Gemini response')
+        console.log('Using generated image from Gemini response')
         return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`
       }
     }
@@ -226,7 +295,7 @@ export async function generateVirtualTryOn(
     }
 
     if (!description.trim()) {
-      console.error('❌ No content in response:', candidate)
+      console.error('No content in response:', candidate)
       throw new GeminiAPIError('No description or image generated from Gemini API', candidate)
     }
 

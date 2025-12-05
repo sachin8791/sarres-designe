@@ -62,3 +62,14 @@ model PresetPrompt {
   @@unique([userId, name])
   @@map("preset_prompts")
 }
+
+model SystemPrompt {
+  id        String   @id @default(uuid())
+  prompt    String   @db.Text
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+  
+  @@map("system_prompts")
+}

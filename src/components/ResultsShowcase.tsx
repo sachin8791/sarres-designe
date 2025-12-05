@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Share2 } from 'lucide-react';
 import { CustomerSession } from '@/types';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +25,66 @@ export function ResultsShowcase({ session }: ResultsShowcaseProps) {
     setCurrentIndex((prev) => (prev - 1 + results.length) % results.length);
   };
 
+  const downloadImage = async () => {
+    try {
+      const response = await fetch(currentResult.resultImage);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `virtual-tryon-result-${currentIndex + 1}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error downloading image:', error);
+      alert('Failed to download image. Please try again.');
+    }
+  };
+
+  const isMobileDevice = () => {
+    const userAgent = navigator.userAgent || navigator.vendor;
+    return /android|iphone|ipad|ipod/i.test(userAgent);
+  };
+
+  const shareOnWhatsApp = async () => {
+    const message = 'Check out my virtual try-on result!';
+    const imageUrl = currentResult.resultImage;
+    
+    // Try Web Share API first (works best on mobile)
+    if (navigator.share && navigator.canShare) {
+      try {
+        // Try sharing with file
+        const response = await fetch(imageUrl);
+        const blob = await response.blob();
+        const file = new File([blob], `virtual-tryon-${currentIndex + 1}.jpg`, { 
+          type: 'image/jpeg',
+          lastModified: new Date().getTime()
+        });
+        
+        const shareData = {
+          files: [file],
+          title: 'Virtual Try-On Result',
+          text: message
+        };
+        
+        if (navigator.canShare(shareData)) {
+          await navigator.share(shareData);
+          return;
+        }
+      } catch (error) {
+        console.log('File sharing failed, trying URL method:', error);
+      }
+    }
+    
+    // Fallback: Open WhatsApp with text and image URL
+    // This will show the image as a preview if the URL is publicly accessible
+    const text = encodeURIComponent(`${message} ${imageUrl}`);
+    const whatsappUrl = `https://api.whatsapp.com/send?text=${text}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
   if (results.length === 0) {
     return (
       <div className="h-full flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-white">
@@ -43,6 +103,7 @@ export function ResultsShowcase({ session }: ResultsShowcaseProps) {
   }
 
   const currentResult = results[currentIndex];
+  const showWhatsApp = isMobileDevice();
 
   return (
     <div className="h-full flex flex-col bg-white">
@@ -93,6 +154,21 @@ export function ResultsShowcase({ session }: ResultsShowcaseProps) {
               </div>
             </CardContent>
           </Card>
+        </div>
+      </div>
+
+      {/* Action buttons - Below the image */}
+      <div className="bg-white border-t border-gray-200 p-3 sm:p-4">
+        <div className="flex justify-center gap-3">
+          <Button
+            onClick={downloadImage}
+            variant="outline"
+            className="bg-white hover:bg-gray-50 border-gray-300 text-gray-700 px-6 py-2"
+            aria-label="Download image"
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Download
+          </Button>
         </div>
       </div>
 

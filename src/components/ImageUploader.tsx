@@ -17,6 +17,8 @@ interface ImageUploaderProps {
   session: CustomerSession;
 }
 
+const HEIC_CACHE_KEY = 'heic_preview_cache';
+
 // Helper function to detect mobile devices
 const isMobileDevice = (): boolean => {
   if (typeof window === 'undefined') return false;
@@ -36,20 +38,150 @@ const isMobileDevice = (): boolean => {
   return isMobile || (hasTouchScreen && isSmallScreen);
 };
 
+// Helper function to check if file is HEIC
+const isHEIC = (file: File): boolean => {
+  return file.type === 'image/heic' || 
+         file.type === 'image/heif' || 
+         file.name.toLowerCase().endsWith('.heic') || 
+         file.name.toLowerCase().endsWith('.heif');
+};
+
+// Helper function to generate unique key for file
+const getFileKey = (file: File): string => {
+  return `${file.name}_${file.size}_${file.lastModified}`;
+};
+
+// Helper function to convert HEIC to JPEG and save to localStorage
+const convertAndCacheHEIC = async (file: File): Promise<string> => {
+  try {
+    const fileKey = getFileKey(file);
+    
+    // Check if already cached
+    const cache = JSON.parse(localStorage.getItem(HEIC_CACHE_KEY) || '{}');
+    if (cache[fileKey]) {
+      return cache[fileKey];
+    }
+
+    // Dynamically import heic2any only when needed
+    const heic2any = (await import('heic2any')).default;
+    
+    const convertedBlob = await heic2any({
+      blob: file,
+      toType: 'image/jpeg',
+      quality: 0.8
+    });
+
+    // heic2any might return Blob or Blob[]
+    const blob = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob;
+    
+    // Convert blob to base64 for localStorage
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+
+    // Save to cache
+    cache[fileKey] = base64;
+    localStorage.setItem(HEIC_CACHE_KEY, JSON.stringify(cache));
+
+    return base64;
+  } catch (error) {
+    console.error('HEIC conversion failed:', error);
+    throw new Error('Failed to convert HEIC image.');
+  }
+};
+
+// Helper function to get cached HEIC preview
+const getCachedHEICPreview = (file: File): string | null => {
+  try {
+    const cache = JSON.parse(localStorage.getItem(HEIC_CACHE_KEY) || '{}');
+    const fileKey = getFileKey(file);
+    return cache[fileKey] || null;
+  } catch {
+    return null;
+  }
+};
+
+// Helper function to clear HEIC cache
+const clearHEICCache = () => {
+  try {
+    localStorage.removeItem(HEIC_CACHE_KEY);
+  } catch (error) {
+    console.error('Failed to clear HEIC cache:', error);
+  }
+};
+
 export function ImageUploader({ session }: ImageUploaderProps) {
   const { addModelImages, removeModelImage, addSareeImages, removeSareeImage, addResults } = useSessionStore();
   const { data: authSession } = useSession();
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [popupMessage, setPopupMessage] = useState<{ type: 'success' | 'error', message: string } | null>(null);
   const [showUploadDialog, setShowUploadDialog] = useState<'model' | 'saree' | null>(null);
   const [isMobile, setIsMobile] = useState(false);
+  
+  // Store HEIC preview data URLs
+  const [heicPreviews, setHeicPreviews] = useState<Map<string, string>>(new Map());
+  
   const modelFileInputRef = useRef<HTMLInputElement>(null);
   const sareeFileInputRef = useRef<HTMLInputElement>(null);
 
   // Check if device is mobile on mount
   useEffect(() => {
     setIsMobile(isMobileDevice());
+
+    // Clear cache when tab/window closes
+    const handleBeforeUnload = () => {
+      clearHEICCache();
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
   }, []);
+
+  // Load HEIC previews from cache or generate them
+  useEffect(() => {
+    const loadHeicPreviews = async () => {
+      const newPreviews = new Map<string, string>();
+      const allFiles = [...session.modelImages, ...session.sareeImages];
+      
+      for (const file of allFiles) {
+        if (isHEIC(file)) {
+          const fileKey = getFileKey(file);
+          
+          // Check if we already have it in state
+          if (heicPreviews.has(fileKey)) {
+            newPreviews.set(fileKey, heicPreviews.get(fileKey)!);
+            continue;
+          }
+
+          // Try to get from cache
+          const cached = getCachedHEICPreview(file);
+          if (cached) {
+            newPreviews.set(fileKey, cached);
+            continue;
+          }
+
+          // If not cached, convert and cache it
+          try {
+            const base64 = await convertAndCacheHEIC(file);
+            newPreviews.set(fileKey, base64);
+          } catch (error) {
+            console.error(`Failed to process HEIC file ${file.name}:`, error);
+          }
+        }
+      }
+      
+      setHeicPreviews(newPreviews);
+    };
+
+    loadHeicPreviews();
+  }, [session.modelImages, session.sareeImages]);
 
   const showPopup = (type: 'success' | 'error', message: string) => {
     setPopupMessage({ type, message });
@@ -67,7 +199,7 @@ export function ImageUploader({ session }: ImageUploaderProps) {
     setIsGenerating(true);
 
     try {
-      // Use the first model image for all sarees
+      // Use the first model image for all sarees (ORIGINAL FILE - not converted)
       const modelImage = session.modelImages[0];
       const results: Array<{ id: string; modelImage: File; sareeImage: File; resultImage: string; createdAt: Date }> = [];
 
@@ -76,6 +208,7 @@ export function ImageUploader({ session }: ImageUploaderProps) {
         const sareeImage = session.sareeImages[i];
         
         try {
+          // Convert original files (including HEIC) to base64
           const [modelBase64, sareeBase64] = await Promise.all([
             fileToBase64(modelImage),
             fileToBase64(sareeImage)
@@ -204,9 +337,20 @@ export function ImageUploader({ session }: ImageUploaderProps) {
     }
   };
 
-  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'model' | 'saree') => {
+  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>, type: 'model' | 'saree') => {
     const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
+    if (files.length === 0) return;
+
+    setIsProcessing(true);
+
+    try {
+      // Show processing message for HEIC files
+      const heicFiles = files.filter(isHEIC);
+      if (heicFiles.length > 0) {
+        showPopup('success', `Converting ${heicFiles.length} HEIC image${heicFiles.length > 1 ? 's' : ''}...`);
+      }
+
+      // Add original files to state (conversion happens in useEffect)
       if (type === 'model') {
         const remainingSlots = 3 - session.modelImages.length;
         if (remainingSlots > 0) {
@@ -219,20 +363,52 @@ export function ImageUploader({ session }: ImageUploaderProps) {
           addSareeImages(session.id, files.slice(0, remainingSlots));
         }
       }
+    } catch (error) {
+      console.error('File processing error:', error);
+      showPopup('error', 'Failed to process images. Please try again.');
+    } finally {
+      setIsProcessing(false);
+      // Reset input value to allow selecting the same file again
+      e.target.value = '';
     }
-    // Reset input value to allow selecting the same file again
-    e.target.value = '';
+  };
+
+  const handleRemoveImage = (index: number, type: 'model' | 'saree') => {
+    // Remove from state
+    if (type === 'model') {
+      removeModelImage(session.id, index);
+    } else {
+      removeSareeImage(session.id, index);
+    }
+  };
+
+  const getPreviewUrl = (file: File): string => {
+    // If HEIC and we have a preview, use the cached base64
+    if (isHEIC(file)) {
+      const fileKey = getFileKey(file);
+      const preview = heicPreviews.get(fileKey);
+      if (preview) {
+        return preview;
+      }
+    }
+    // Otherwise use standard blob URL
+    return URL.createObjectURL(file);
   };
 
   const renderImagePreview = (file: File, index: number, type: 'model' | 'saree') => (
     <div key={index} className="relative group">
       <img
-        src={URL.createObjectURL(file)}
+        src={getPreviewUrl(file)}
         alt={`${type} ${index + 1}`}
         className="w-full h-full object-cover rounded-lg border-2 border-border"
       />
+      {isHEIC(file) && (
+        <Badge className="absolute top-2 left-2 text-xs bg-blue-500 text-white">
+          HEIC
+        </Badge>
+      )}
       <button
-        onClick={() => type === 'model' ? removeModelImage(session.id, index) : removeSareeImage(session.id, index)}
+        onClick={() => handleRemoveImage(index, type)}
         className={`absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1.5 shadow-lg hover:bg-destructive/90 transition-opacity ${
           isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
         }`}
@@ -256,7 +432,7 @@ export function ImageUploader({ session }: ImageUploaderProps) {
             </Badge>
           </div>
           <CardDescription className="text-xs sm:text-sm text-gray-600">
-            Upload images of the same model (up to 3)
+            Upload images of the same model (up to 3) • HEIC format supported
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 bg-white">
@@ -279,13 +455,23 @@ export function ImageUploader({ session }: ImageUploaderProps) {
                 onClick={(e) => handleUploadClick('model', e)}
                 variant="outline"
                 size="lg"
+                disabled={isProcessing}
                 className="flex items-center gap-3 px-8 py-6 text-base font-medium border-2 border-blue-300 hover:border-blue-500 hover:bg-blue-50 transition-colors"
               >
-                <Upload className="w-5 h-5 text-blue-600" />
-                <span className="text-gray-700">Upload Model Images</span>
+                {isProcessing ? (
+                  <>
+                    <Loader className="w-5 h-5 text-blue-600 animate-spin" />
+                    <span className="text-gray-700">Processing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-5 h-5 text-blue-600" />
+                    <span className="text-gray-700">Upload Model Images</span>
+                  </>
+                )}
               </Button>
               <p className="text-xs text-gray-500 mt-3">
-                PNG, JPG, JPEG, WebP up to 10MB each (max 3 images)
+                PNG, JPG, JPEG, WebP, HEIC up to 10MB each (max 3 images)
               </p>
               <input
                 ref={modelFileInputRef}
@@ -311,7 +497,7 @@ export function ImageUploader({ session }: ImageUploaderProps) {
             </Badge>
           </div>
           <CardDescription className="text-xs sm:text-sm text-gray-600">
-            Upload different saree images (up to 10)
+            Upload different saree images (up to 10) • HEIC format supported
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 bg-white">
@@ -334,13 +520,23 @@ export function ImageUploader({ session }: ImageUploaderProps) {
                 onClick={(e) => handleUploadClick('saree', e)}
                 variant="outline"
                 size="lg"
+                disabled={isProcessing}
                 className="flex items-center gap-3 px-8 py-6 text-base font-medium border-2 border-purple-300 hover:border-purple-500 hover:bg-purple-50 transition-colors"
               >
-                <Upload className="w-5 h-5 text-purple-600" />
-                <span className="text-gray-700">Upload Saree Images</span>
+                {isProcessing ? (
+                  <>
+                    <Loader className="w-5 h-5 text-purple-600 animate-spin" />
+                    <span className="text-gray-700">Processing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-5 h-5 text-purple-600" />
+                    <span className="text-gray-700">Upload Saree Images</span>
+                  </>
+                )}
               </Button>
               <p className="text-xs text-gray-500 mt-3">
-                PNG, JPG, JPEG, WebP up to 10MB each (max 10 images)
+                PNG, JPG, JPEG, WebP, HEIC up to 10MB each (max 10 images)
               </p>
               <input
                 ref={sareeFileInputRef}
@@ -360,7 +556,7 @@ export function ImageUploader({ session }: ImageUploaderProps) {
         <div className="flex justify-center pt-2 sm:pt-4">
           <Button
             onClick={handleGenerate}
-            disabled={isGenerating}
+            disabled={isGenerating || isProcessing}
             size="lg"
             className="flex items-center gap-2 min-w-[200px] sm:min-w-[240px] w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-md"
           >
