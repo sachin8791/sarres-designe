@@ -17,8 +17,6 @@ interface ImageUploaderProps {
   session: CustomerSession;
 }
 
-const HEIC_CACHE_KEY = 'heic_preview_cache';
-
 // Helper function to detect mobile devices
 const isMobileDevice = (): boolean => {
   if (typeof window === 'undefined') return false;
@@ -51,65 +49,24 @@ const getFileKey = (file: File): string => {
   return `${file.name}_${file.size}_${file.lastModified}`;
 };
 
-// Helper function to convert HEIC to JPEG and save to localStorage
-const convertAndCacheHEIC = async (file: File): Promise<string> => {
+// Helper function to convert HEIC to preview (no caching)
+const convertHEICToPreview = async (file: File): Promise<string> => {
   try {
-    const fileKey = getFileKey(file);
-    
-    // Check if already cached
-    const cache = JSON.parse(localStorage.getItem(HEIC_CACHE_KEY) || '{}');
-    if (cache[fileKey]) {
-      return cache[fileKey];
-    }
-
-    // Dynamically import heic2any only when needed
     const heic2any = (await import('heic2any')).default;
     
     const convertedBlob = await heic2any({
       blob: file,
       toType: 'image/jpeg',
-      quality: 0.8
+      quality: 0.6 // Lower quality for preview only
     });
 
-    // heic2any might return Blob or Blob[]
     const blob = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob;
     
-    // Convert blob to base64 for localStorage
-    const base64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-
-    // Save to cache
-    cache[fileKey] = base64;
-    localStorage.setItem(HEIC_CACHE_KEY, JSON.stringify(cache));
-
-    return base64;
+    // Return object URL instead of base64
+    return URL.createObjectURL(blob);
   } catch (error) {
     console.error('HEIC conversion failed:', error);
     throw new Error('Failed to convert HEIC image.');
-  }
-};
-
-// Helper function to get cached HEIC preview
-const getCachedHEICPreview = (file: File): string | null => {
-  try {
-    const cache = JSON.parse(localStorage.getItem(HEIC_CACHE_KEY) || '{}');
-    const fileKey = getFileKey(file);
-    return cache[fileKey] || null;
-  } catch {
-    return null;
-  }
-};
-
-// Helper function to clear HEIC cache
-const clearHEICCache = () => {
-  try {
-    localStorage.removeItem(HEIC_CACHE_KEY);
-  } catch (error) {
-    console.error('Failed to clear HEIC cache:', error);
   }
 };
 
@@ -122,8 +79,10 @@ export function ImageUploader({ session }: ImageUploaderProps) {
   const [showUploadDialog, setShowUploadDialog] = useState<'model' | 'saree' | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   
-  // Store HEIC preview data URLs
+  // Store HEIC preview data URLs (kept in memory across navigation)
   const [heicPreviews, setHeicPreviews] = useState<Map<string, string>>(new Map());
+  // Track which HEIC files are currently being converted
+  const [convertingHEIC, setConvertingHEIC] = useState<Set<string>>(new Set());
   
   const modelFileInputRef = useRef<HTMLInputElement>(null);
   const sareeFileInputRef = useRef<HTMLInputElement>(null);
@@ -131,53 +90,51 @@ export function ImageUploader({ session }: ImageUploaderProps) {
   // Check if device is mobile on mount
   useEffect(() => {
     setIsMobile(isMobileDevice());
-
-    // Clear cache when tab/window closes
-    const handleBeforeUnload = () => {
-      clearHEICCache();
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-    };
   }, []);
 
-  // Load HEIC previews from cache or generate them
+  // Load HEIC previews (generate them if not already in state)
   useEffect(() => {
     const loadHeicPreviews = async () => {
       const newPreviews = new Map<string, string>();
+      const converting = new Set<string>();
       const allFiles = [...session.modelImages, ...session.sareeImages];
       
       for (const file of allFiles) {
         if (isHEIC(file)) {
           const fileKey = getFileKey(file);
           
-          // Check if we already have it in state
+          // Check if we already have it in state (persists across navigation)
           if (heicPreviews.has(fileKey)) {
             newPreviews.set(fileKey, heicPreviews.get(fileKey)!);
             continue;
           }
 
-          // Try to get from cache
-          const cached = getCachedHEICPreview(file);
-          if (cached) {
-            newPreviews.set(fileKey, cached);
-            continue;
-          }
-
-          // If not cached, convert and cache it
+          // Mark as converting
+          converting.add(fileKey);
+          
+          // Convert to preview (no localStorage caching)
           try {
-            const base64 = await convertAndCacheHEIC(file);
-            newPreviews.set(fileKey, base64);
+            const previewUrl = await convertHEICToPreview(file);
+            newPreviews.set(fileKey, previewUrl);
+            converting.delete(fileKey);
           } catch (error) {
             console.error(`Failed to process HEIC file ${file.name}:`, error);
+            converting.delete(fileKey);
           }
         }
       }
       
-      setHeicPreviews(newPreviews);
+      // Update converting state
+      setConvertingHEIC(converting);
+      
+      // Only update if we have new previews
+      if (newPreviews.size > 0) {
+        setHeicPreviews(prev => {
+          const merged = new Map(prev);
+          newPreviews.forEach((value, key) => merged.set(key, value));
+          return merged;
+        });
+      }
     };
 
     loadHeicPreviews();
@@ -347,7 +304,7 @@ export function ImageUploader({ session }: ImageUploaderProps) {
       // Show processing message for HEIC files
       const heicFiles = files.filter(isHEIC);
       if (heicFiles.length > 0) {
-        showPopup('success', `Converting ${heicFiles.length} HEIC image${heicFiles.length > 1 ? 's' : ''}...`);
+        showPopup('success', `Processing ${heicFiles.length} HEIC image${heicFiles.length > 1 ? 's' : ''}...`);
       }
 
       // Add original files to state (conversion happens in useEffect)
@@ -374,6 +331,25 @@ export function ImageUploader({ session }: ImageUploaderProps) {
   };
 
   const handleRemoveImage = (index: number, type: 'model' | 'saree') => {
+    // Get the file being removed
+    const file = type === 'model' ? session.modelImages[index] : session.sareeImages[index];
+    
+    // If it's a HEIC file, cleanup its preview URL
+    if (file && isHEIC(file)) {
+      const fileKey = getFileKey(file);
+      const previewUrl = heicPreviews.get(fileKey);
+      if (previewUrl && previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      
+      // Remove from previews map
+      setHeicPreviews(prev => {
+        const newMap = new Map(prev);
+        newMap.delete(fileKey);
+        return newMap;
+      });
+    }
+    
     // Remove from state
     if (type === 'model') {
       removeModelImage(session.id, index);
@@ -382,42 +358,61 @@ export function ImageUploader({ session }: ImageUploaderProps) {
     }
   };
 
-  const getPreviewUrl = (file: File): string => {
-    // If HEIC and we have a preview, use the cached base64
+  const getPreviewUrl = (file: File): string | null => {
+    // If HEIC and we have a preview, use the cached object URL
     if (isHEIC(file)) {
       const fileKey = getFileKey(file);
       const preview = heicPreviews.get(fileKey);
       if (preview) {
         return preview;
       }
+      // If converting, return null to show loader
+      if (convertingHEIC.has(fileKey)) {
+        return null;
+      }
     }
     // Otherwise use standard blob URL
     return URL.createObjectURL(file);
   };
 
-  const renderImagePreview = (file: File, index: number, type: 'model' | 'saree') => (
-    <div key={index} className="relative group">
-      <img
-        src={getPreviewUrl(file)}
-        alt={`${type} ${index + 1}`}
-        className="w-full h-full object-cover rounded-lg border-2 border-border"
-      />
-      {isHEIC(file) && (
-        <Badge className="absolute top-2 left-2 text-xs bg-blue-500 text-white">
-          HEIC
-        </Badge>
-      )}
-      <button
-        onClick={() => handleRemoveImage(index, type)}
-        className={`absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1.5 shadow-lg hover:bg-destructive/90 transition-opacity ${
-          isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-        }`}
-        aria-label={`Remove ${type} image ${index + 1}`}
-      >
-        <X className="w-3 h-3 sm:w-4 sm:h-4" />
-      </button>
-    </div>
-  );
+  const renderImagePreview = (file: File, index: number, type: 'model' | 'saree') => {
+    const previewUrl = getPreviewUrl(file);
+    const isConverting = isHEIC(file) && !previewUrl;
+
+    return (
+      <div key={index} className="relative group">
+        {isConverting ? (
+          // Show loader while converting HEIC
+          <div className="w-full h-full flex items-center justify-center bg-gray-100 rounded-lg border-2 border-border">
+            <div className="flex flex-col items-center gap-2">
+              <Loader className="w-8 h-8 text-blue-600 animate-spin" />
+              <span className="text-xs text-gray-600">Converting...</span>
+            </div>
+          </div>
+        ) : (
+          <img
+            src={previewUrl!}
+            alt={`${type} ${index + 1}`}
+            className="w-full h-full object-cover rounded-lg border-2 border-border"
+          />
+        )}
+        {isHEIC(file) && !isConverting && (
+          <Badge className="absolute top-2 left-2 text-xs bg-blue-500 text-white">
+            HEIC
+          </Badge>
+        )}
+        <button
+          onClick={() => handleRemoveImage(index, type)}
+          className={`absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1.5 shadow-lg hover:bg-destructive/90 transition-opacity ${
+            isMobile ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          }`}
+          aria-label={`Remove ${type} image ${index + 1}`}
+        >
+          <X className="w-3 h-3 sm:w-4 sm:h-4" />
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6 lg:space-y-8 max-w-7xl mx-auto w-full bg-background">
