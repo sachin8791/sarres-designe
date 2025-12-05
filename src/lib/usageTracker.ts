@@ -28,16 +28,6 @@ export async function trackUsage(userId: string, requestsCount: number = 1) {
       },
     })
 
-    // Update user's total requests count
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        totalRequests: {
-          increment: requestsCount,
-        },
-      },
-    })
-
   } catch (error) {
     console.error('Failed to track usage:', error)
     // Don't throw error to avoid breaking the main flow

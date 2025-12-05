@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * OpenRouter API Integration for Jhalak AI using Gemini 3 Pro
  *

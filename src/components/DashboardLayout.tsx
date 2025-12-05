@@ -35,7 +35,12 @@ export function DashboardLayout() {
               </CardHeader>
               <CardContent className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 bg-white">
                 <Button
-                  onClick={() => document.querySelector('[data-create-tab]')?.click()}
+                  onClick={() => {
+                    const element = document.querySelector('[data-create-tab]')
+                    if (element instanceof HTMLElement) {
+                      element.click()
+                    }
+                  }}
                   size="lg"
                   className="w-full sm:w-auto min-w-[200px] bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-md"
                 >

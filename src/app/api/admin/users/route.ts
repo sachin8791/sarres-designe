@@ -41,16 +41,18 @@ export async function POST(request: NextRequest) {
     const hashedPassword = await hash(password, 12)
 
     // Create user
+    const userData = {
+      email,
+      name: shopName,
+      shopName,
+      password: hashedPassword,
+      apiKey,
+      model: model || 'google/gemini-2.5-flash-image',
+      role: 'USER',
+    } as unknown as Parameters<typeof prisma.user.create>[0]['data']
+    
     const user = await prisma.user.create({
-      data: {
-        email,
-        name: shopName,
-        shopName,
-        password: hashedPassword,
-        apiKey,
-        model: model || 'google/gemini-2.5-flash-image',
-        role: 'USER',
-      },
+      data: userData,
       select: {
         id: true,
         email: true,

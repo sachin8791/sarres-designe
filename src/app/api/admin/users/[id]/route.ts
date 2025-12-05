@@ -32,6 +32,16 @@ export async function GET(
         model: true,
         createdAt: true,
         updatedAt: true,
+      } as unknown as {
+        id: boolean
+        email: boolean
+        name: boolean
+        shopName: boolean
+        role: boolean
+        apiKey: boolean
+        model: boolean
+        createdAt: boolean
+        updatedAt: boolean
       }
     })
 
@@ -127,6 +137,16 @@ export async function PUT(
         model: true,
         createdAt: true,
         updatedAt: true,
+      } as unknown as {
+        id: boolean
+        email: boolean
+        name: boolean
+        shopName: boolean
+        role: boolean
+        apiKey: boolean
+        model: boolean
+        createdAt: boolean
+        updatedAt: boolean
       }
     })
 

@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
       where: { id: 'default-portrait' },
       update: {},
       create: {
+        userId: user.id,
         id: 'default-portrait',
         name: 'Default Portrait Style',
         prompt: 'Professional portrait photography, high resolution, natural lighting, clean background, focus on face and upper body',

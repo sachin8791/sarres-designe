@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Play, Loader, CheckCircle, AlertCircle } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { CustomerSession } from '@/types';
@@ -23,12 +23,13 @@ interface ProcessingBatch {
 export function ProcessingSection({ session }: ProcessingSectionProps) {
   const { addResults } = useSessionStore();
   const { data: authSession } = useSession();
-  const [batches, setBatches] = useState<ProcessingBatch[]>([]);
+  const [batchStatuses, setBatchStatuses] = useState<Record<string, ProcessingBatch['status']>>({});
+  const [batchResults, setBatchResults] = useState<Record<string, string>>({});
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Initialize batches when session changes
+  // Derive batches from session data using useMemo instead of effect
   // Create as many 1:1 pairs as possible (up to the minimum count)
-  useEffect(() => {
+  const batches = useMemo(() => {
     const modelCount = session.modelImages.length;
     const sareeCount = session.sareeImages.length;
     const pairCount = Math.min(modelCount, sareeCount);
@@ -37,19 +38,23 @@ export function ProcessingSection({ session }: ProcessingSectionProps) {
 
     // Create batches for available pairs
     if (pairCount > 0) {
-      const newBatches: ProcessingBatch[] = Array.from({ length: pairCount }, (_, index) => ({
-        id: `batch-${index}`,
-        modelImage: session.modelImages[index],
-        sareeImage: session.sareeImages[index],
-        status: 'pending' as const,
-      }));
-      setBatches(newBatches);
+      const newBatches: ProcessingBatch[] = Array.from({ length: pairCount }, (_, index) => {
+        const batchId = `batch-${index}`;
+        return {
+          id: batchId,
+          modelImage: session.modelImages[index],
+          sareeImage: session.sareeImages[index],
+          status: batchStatuses[batchId] || ('pending' as const),
+          result: batchResults[batchId],
+        };
+      });
       console.log('✅ Created', pairCount, 'batches for processing');
+      return newBatches;
     } else {
-      setBatches([]);
       console.log('❌ No pairs available, batches cleared');
+      return [];
     }
-  }, [session.modelImages, session.sareeImages]);
+  }, [session.modelImages, session.sareeImages, batchStatuses, batchResults]);
 
   const startProcessing = async () => {
     setIsProcessing(true);
@@ -59,20 +64,15 @@ export function ProcessingSection({ session }: ProcessingSectionProps) {
       const batch = batches[i];
 
       // Update batch status to processing
-      setBatches(prev => prev.map(b =>
-        b.id === batch.id ? { ...b, status: 'processing' as const } : b
-      ));
+      setBatchStatuses(prev => ({ ...prev, [batch.id]: 'processing' }));
 
       try {
         // Generate virtual try-on for this model-saree pair
         const result = await processVirtualTryOn(batch.modelImage, batch.sareeImage);
 
         // Update batch with result
-        setBatches(prev => prev.map(b =>
-          b.id === batch.id
-            ? { ...b, status: 'completed' as const, result }
-            : b
-        ));
+        setBatchStatuses(prev => ({ ...prev, [batch.id]: 'completed' }));
+        setBatchResults(prev => ({ ...prev, [batch.id]: result }));
 
         // Add result to session store
         const virtualResult = {
@@ -107,9 +107,7 @@ export function ProcessingSection({ session }: ProcessingSectionProps) {
 
       } catch (error) {
         console.error(`Failed to process batch ${batch.id}:`, error);
-        setBatches(prev => prev.map(b =>
-          b.id === batch.id ? { ...b, status: 'failed' as const } : b
-        ));
+        setBatchStatuses(prev => ({ ...prev, [batch.id]: 'failed' }));
       }
 
       // Add delay between batches to avoid overwhelming the API

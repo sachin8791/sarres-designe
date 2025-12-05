@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -14,11 +14,12 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       )
     }
 
+    const { id } = await params
     const { name, prompt, isActive } = await request.json()
 
     const updatedPrompt = await prisma.presetPrompt.update({
       where: {
-        id: params.id,
+        id,
       },
       data: {
         name,
@@ -38,7 +39,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -49,9 +50,11 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
       )
     }
 
+    const { id } = await params
+
     await prisma.presetPrompt.delete({
       where: {
-        id: params.id,
+        id,
       },
     })
 
