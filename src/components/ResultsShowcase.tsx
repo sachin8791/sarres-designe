@@ -3,6 +3,10 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CustomerSession } from '@/types';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/utils';
 
 interface ResultsShowcaseProps {
   session: CustomerSession;
@@ -23,13 +27,17 @@ export function ResultsShowcase({ session }: ResultsShowcaseProps) {
 
   if (results.length === 0) {
     return (
-      <div className="h-full flex items-center justify-center">
-        <div className="text-center">
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No Results Yet</h3>
-          <p className="text-gray-600">
-            Generate virtual try-on results to see them here.
-          </p>
-        </div>
+      <div className="h-full flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-white">
+        <Card className="w-full max-w-md bg-white border-gray-200 shadow-sm">
+          <CardContent className="pt-6 text-center bg-white">
+            <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2">
+              No Results Yet
+            </h3>
+            <p className="text-sm sm:text-base text-gray-600">
+              Generate virtual try-on results to see them here.
+            </p>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -37,63 +45,77 @@ export function ResultsShowcase({ session }: ResultsShowcaseProps) {
   const currentResult = results[currentIndex];
 
   return (
-    <div className="h-full flex flex-col bg-gray-50">
+    <div className="h-full flex flex-col bg-white">
       {/* Main display area */}
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="relative max-w-4xl w-full">
-          <img
-            src={currentResult.resultImage}
-            alt="Virtual try-on result"
-            className="w-full h-auto object-contain rounded-lg shadow-lg"
-          />
+      <div className="flex-1 flex items-center justify-center p-3 sm:p-4 lg:p-6 xl:p-8 overflow-hidden bg-white">
+        <div className="relative w-full h-full max-w-5xl flex items-center justify-center">
+          <Card className="w-full h-full border-0 shadow-none bg-white">
+            <CardContent className="p-2 sm:p-4 h-full flex items-center justify-center">
+              <div className="relative w-full h-full flex items-center justify-center">
+                <img
+                  src={currentResult.resultImage}
+                  alt="Virtual try-on result"
+                  className="max-w-full max-h-full w-auto h-auto object-contain rounded-lg shadow-lg"
+                />
 
-          {/* Navigation arrows */}
-          {results.length > 1 && (
-            <>
-              <button
-                onClick={prevResult}
-                className="absolute left-4 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white rounded-full p-3 shadow-lg transition-colors"
-                aria-label="Previous result"
-              >
-                <ChevronLeft className="w-6 h-6 text-gray-700" />
-              </button>
-              <button
-                onClick={nextResult}
-                className="absolute right-4 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white rounded-full p-3 shadow-lg transition-colors"
-                aria-label="Next result"
-              >
-                <ChevronRight className="w-6 h-6 text-gray-700" />
-              </button>
-            </>
-          )}
+                {/* Navigation arrows */}
+                {results.length > 1 && (
+                  <>
+                    <Button
+                      onClick={prevResult}
+                      variant="outline"
+                      size="icon"
+                      className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border-gray-300 shadow-lg h-8 w-8 sm:h-10 sm:w-10 text-gray-700"
+                      aria-label="Previous result"
+                    >
+                      <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </Button>
+                    <Button
+                      onClick={nextResult}
+                      variant="outline"
+                      size="icon"
+                      className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 bg-white/95 hover:bg-white border-gray-300 shadow-lg h-8 w-8 sm:h-10 sm:w-10 text-gray-700"
+                      aria-label="Next result"
+                    >
+                      <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </Button>
+                  </>
+                )}
 
-          {/* Image counter */}
-          {results.length > 1 && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/50 text-white px-4 py-2 rounded-full text-sm">
-              {currentIndex + 1} / {results.length}
-            </div>
-          )}
+                {/* Image counter */}
+                {results.length > 1 && (
+                  <div className="absolute bottom-2 sm:bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-sm text-gray-900 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm shadow-lg border border-gray-200">
+                    <Badge variant="secondary" className="bg-gray-100 text-gray-800 border-gray-200">
+                      {currentIndex + 1} / {results.length}
+                    </Badge>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
 
       {/* Thumbnail grid */}
       {results.length > 1 && (
-        <div className="bg-white border-t border-gray-200 p-4">
-          <div className="flex justify-center space-x-2 overflow-x-auto">
+        <div className="bg-white border-t border-gray-200 p-2 sm:p-3 lg:p-4">
+          <div className="flex justify-center gap-2 sm:gap-3 overflow-x-auto scrollbar-hide px-2">
             {results.map((result, index) => (
               <button
                 key={result.id}
                 onClick={() => setCurrentIndex(index)}
-                className={`flex-shrink-0 rounded-lg overflow-hidden border-2 transition-all ${
+                className={cn(
+                  "shrink-0 rounded-lg overflow-hidden border-2 transition-all",
                   currentIndex === index
-                    ? 'border-blue-500 ring-2 ring-blue-200 scale-105'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
+                    ? 'border-blue-600 ring-2 ring-blue-200 scale-105'
+                    : 'border-gray-300 hover:border-blue-400'
+                )}
+                aria-label={`View result ${index + 1}`}
               >
                 <img
                   src={result.resultImage}
                   alt={`Result ${index + 1}`}
-                  className="w-20 h-20 object-cover"
+                  className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 object-cover"
                 />
               </button>
             ))}

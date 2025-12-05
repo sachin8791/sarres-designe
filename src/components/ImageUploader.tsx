@@ -8,6 +8,10 @@ import { useSessionStore } from '@/stores/sessionStore';
 import { useSession } from 'next-auth/react';
 import { fileToBase64 } from '@/lib/openrouter';
 import { Button } from '@/components/ui/Button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 interface ImageUploaderProps {
   session: CustomerSession;
@@ -179,11 +183,12 @@ export function ImageUploader({ session }: ImageUploaderProps) {
       <img
         src={URL.createObjectURL(file)}
         alt={`${type} ${index + 1}`}
-        className="w-24 h-24 object-cover rounded-lg border border-gray-200"
+        className="w-full h-full object-cover rounded-lg border-2 border-border"
       />
       <button
         onClick={() => type === 'model' ? removeModelImage(session.id, index) : removeSareeImage(session.id, index)}
-        className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg hover:bg-destructive/90"
+        aria-label={`Remove ${type} image ${index + 1}`}
       >
         <X className="w-3 h-3" />
       </button>
@@ -191,125 +196,135 @@ export function ImageUploader({ session }: ImageUploaderProps) {
   );
 
   return (
-    <div className="p-6 space-y-8">
-      {/* Upload Instructions */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-        <div className="flex">
-          <div className="flex-shrink-0">
-            <svg className="h-5 w-5 text-blue-400" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-            </svg>
-          </div>
-          <div className="ml-3">
-            <h3 className="text-sm font-medium text-blue-800">
-              Upload Instructions
-            </h3>
-            <div className="mt-2 text-sm text-blue-700">
-              <p>Upload up to 3 images of the same model and up to 10 different saree images. The system will generate virtual try-on results for each saree with the model.</p>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6 lg:space-y-8 max-w-7xl mx-auto w-full bg-background">
       {/* Model Images Section */}
-      <div>
-        <div className="flex items-center space-x-2 mb-4">
-          <User className="w-5 h-5 text-blue-600" />
-          <h2 className="text-lg font-semibold text-gray-900">Model Images</h2>
-          <span className="text-sm text-gray-500">
-            ({session.modelImages.length}/3 uploaded)
-          </span>
-        </div>
-
-        {/* Model Images Grid */}
-        {session.modelImages.length > 0 && (
-          <div className="grid grid-cols-4 gap-4 mb-4">
-            {session.modelImages.map((file, index) => renderImagePreview(file, index, 'model'))}
+      <Card className="bg-white border-gray-200 shadow-sm">
+        <CardHeader className="pb-3 sm:pb-4 bg-gray-50/50">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+            <User className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />
+            <CardTitle className="text-base sm:text-lg text-gray-900">Model Images</CardTitle>
+            <Badge variant="secondary" className="text-xs bg-blue-100 text-blue-800 border-blue-200">
+              {session.modelImages.length}/3
+            </Badge>
           </div>
-        )}
+          <CardDescription className="text-xs sm:text-sm text-gray-600">
+            Upload images of the same model (up to 3)
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 bg-white">
+          {/* Model Images Grid */}
+          {session.modelImages.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+              {session.modelImages.map((file, index) => (
+                <div key={index} className="aspect-square">
+                  {renderImagePreview(file, index, 'model')}
+                </div>
+              ))}
+            </div>
+          )}
 
-        {/* Model Dropzone */}
-        {session.modelImages.length < 3 && (
-          <div
-            {...getModelRootProps()}
-            className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
-              isModelDragActive
-                ? 'border-blue-400 bg-blue-50'
-                : 'border-gray-300 hover:border-gray-400'
-            }`}
-          >
-            <input {...getModelInputProps()} />
-            <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
-            <p className="text-sm text-gray-600">
-              {isModelDragActive
-                ? 'Drop the model images here...'
-                : 'Drag & drop model images, or click to select'}
-            </p>
-            <p className="text-xs text-gray-500 mt-1">
-              PNG, JPG, JPEG, WebP up to 10MB each (max 3 images)
-            </p>
-          </div>
-        )}
-      </div>
+          {/* Model Dropzone */}
+          {session.modelImages.length < 3 && (
+            <div
+              {...getModelRootProps()}
+              className={cn(
+                "border-2 border-dashed rounded-lg p-4 sm:p-6 lg:p-8 text-center cursor-pointer transition-all bg-gray-50",
+                isModelDragActive
+                  ? 'border-blue-500 bg-blue-50'
+                  : 'border-gray-300 hover:border-blue-400 hover:bg-blue-50/50'
+              )}
+            >
+              <input {...getModelInputProps()} />
+              <Upload className={cn(
+                "mx-auto mb-2 sm:mb-3 transition-colors",
+                isModelDragActive ? "w-8 h-8 sm:w-10 sm:h-10 text-blue-600" : "w-6 h-6 sm:w-8 sm:h-8 text-gray-400"
+              )} />
+              <p className="text-xs sm:text-sm text-gray-700 font-medium mb-1">
+                {isModelDragActive
+                  ? 'Drop the model images here...'
+                  : 'Drag & drop model images, or click to select'}
+              </p>
+              <p className="text-[10px] sm:text-xs text-gray-500">
+                PNG, JPG, JPEG, WebP up to 10MB each (max 3 images)
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Saree Images Section */}
-      <div>
-        <div className="flex items-center space-x-2 mb-4">
-          <Shirt className="w-5 h-5 text-purple-600" />
-          <h2 className="text-lg font-semibold text-gray-900">Saree Images</h2>
-          <span className="text-sm text-gray-500">
-            ({session.sareeImages.length}/10 uploaded)
-          </span>
-        </div>
-
-        {/* Saree Images Grid */}
-        {session.sareeImages.length > 0 && (
-          <div className="grid grid-cols-6 gap-4 mb-4">
-            {session.sareeImages.map((file, index) => renderImagePreview(file, index, 'saree'))}
+      <Card className="bg-white border-gray-200 shadow-sm">
+        <CardHeader className="pb-3 sm:pb-4 bg-gray-50/50">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+            <Shirt className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600" />
+            <CardTitle className="text-base sm:text-lg text-gray-900">Saree Images</CardTitle>
+            <Badge variant="secondary" className="text-xs bg-purple-100 text-purple-800 border-purple-200">
+              {session.sareeImages.length}/10
+            </Badge>
           </div>
-        )}
+          <CardDescription className="text-xs sm:text-sm text-gray-600">
+            Upload different saree images (up to 10)
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 bg-white">
+          {/* Saree Images Grid */}
+          {session.sareeImages.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+              {session.sareeImages.map((file, index) => (
+                <div key={index} className="aspect-square">
+                  {renderImagePreview(file, index, 'saree')}
+                </div>
+              ))}
+            </div>
+          )}
 
-        {/* Saree Dropzone */}
-        {session.sareeImages.length < 10 && (
-          <div
-            {...getSareeRootProps()}
-            className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
-              isSareeDragActive
-                ? 'border-purple-400 bg-purple-50'
-                : 'border-gray-300 hover:border-gray-400'
-            }`}
-          >
-            <input {...getSareeInputProps()} />
-            <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
-            <p className="text-sm text-gray-600">
-              {isSareeDragActive
-                ? 'Drop the saree images here...'
-                : 'Drag & drop saree images, or click to select'}
-            </p>
-            <p className="text-xs text-gray-500 mt-1">
-              PNG, JPG, JPEG, WebP up to 10MB each (max 10 images)
-            </p>
-          </div>
-        )}
-      </div>
+          {/* Saree Dropzone */}
+          {session.sareeImages.length < 10 && (
+            <div
+              {...getSareeRootProps()}
+              className={cn(
+                "border-2 border-dashed rounded-lg p-4 sm:p-6 lg:p-8 text-center cursor-pointer transition-all bg-gray-50",
+                isSareeDragActive
+                  ? 'border-purple-500 bg-purple-50'
+                  : 'border-gray-300 hover:border-purple-400 hover:bg-purple-50/50'
+              )}
+            >
+              <input {...getSareeInputProps()} />
+              <Upload className={cn(
+                "mx-auto mb-2 sm:mb-3 transition-colors",
+                isSareeDragActive ? "w-8 h-8 sm:w-10 sm:h-10 text-purple-600" : "w-6 h-6 sm:w-8 sm:h-8 text-gray-400"
+              )} />
+              <p className="text-xs sm:text-sm text-gray-700 font-medium mb-1">
+                {isSareeDragActive
+                  ? 'Drop the saree images here...'
+                  : 'Drag & drop saree images, or click to select'}
+              </p>
+              <p className="text-[10px] sm:text-xs text-gray-500">
+                PNG, JPG, JPEG, WebP up to 10MB each (max 10 images)
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Generate Button */}
       {session.modelImages.length > 0 && session.sareeImages.length > 0 && (
-        <div className="mt-8 flex justify-center">
+        <div className="flex justify-center pt-2 sm:pt-4">
           <Button
             onClick={handleGenerate}
             disabled={isGenerating}
             size="lg"
-            className="flex items-center space-x-2 min-w-[200px]"
+            className="flex items-center gap-2 min-w-[200px] sm:min-w-[240px] w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-md"
           >
             {isGenerating ? (
               <>
-                <Loader className="w-5 h-5 animate-spin" />
-                <span>Generating...</span>
+                <Loader className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
+                <span className="text-sm sm:text-base">Generating...</span>
               </>
             ) : (
               <>
-                <Upload className="w-5 h-5" />
-                <span>Generate Virtual Try-On</span>
+                <Upload className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span className="text-sm sm:text-base">Generate Virtual Try-On</span>
               </>
             )}
           </Button>
@@ -318,20 +333,22 @@ export function ImageUploader({ session }: ImageUploaderProps) {
 
       {/* Popup Notification */}
       {popupMessage && (
-        <div className={`fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg flex items-center space-x-3 ${
-          popupMessage.type === 'success' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
-        }`}>
+        <Alert
+          variant={popupMessage.type === 'success' ? 'default' : 'destructive'}
+          className="fixed top-4 right-4 z-50 max-w-sm sm:max-w-md shadow-lg animate-in slide-in-from-top-5"
+        >
           {popupMessage.type === 'success' ? (
-            <CheckCircle className="w-5 h-5 text-green-600" />
+            <CheckCircle className="h-4 w-4" />
           ) : (
-            <AlertCircle className="w-5 h-5 text-red-600" />
+            <AlertCircle className="h-4 w-4" />
           )}
-          <p className={`text-sm font-medium ${
-            popupMessage.type === 'success' ? 'text-green-800' : 'text-red-800'
-          }`}>
+          <AlertTitle className="text-xs sm:text-sm">
+            {popupMessage.type === 'success' ? 'Success' : 'Error'}
+          </AlertTitle>
+          <AlertDescription className="text-xs sm:text-sm">
             {popupMessage.message}
-          </p>
-        </div>
+          </AlertDescription>
+        </Alert>
       )}
     </div>
   );

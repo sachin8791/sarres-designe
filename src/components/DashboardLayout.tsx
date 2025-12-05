@@ -7,6 +7,7 @@ import { useSessionStore } from '@/stores/sessionStore';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { Button } from './ui/Button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 
 export function DashboardLayout() {
   const { sessions, activeSessionId } = useSessionStore();
@@ -14,38 +15,41 @@ export function DashboardLayout() {
   const activeSession = sessions.find(s => s.id === activeSessionId);
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <div className="h-screen flex flex-col bg-white overflow-hidden">
       <Header />
       <TabManager />
 
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 overflow-hidden bg-white">
         {activeSession ? (
           <SessionContent session={activeSession} />
         ) : (
-          <div className="h-full flex items-center justify-center">
-            <div className="text-center">
-              <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-                Welcome to Virtual Saree Try-On
-              </h2>
-              <p className="text-gray-600 mb-6">
-                Create a new session to start trying on sarees virtually for your customers.
-              </p>
-              <div className="flex items-center justify-center space-x-4">
-                <button
+          <div className="h-full flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-white">
+            <Card className="w-full max-w-2xl bg-white border-gray-200 shadow-md">
+              <CardHeader className="text-center pb-4 bg-gray-50/50">
+                <CardTitle className="text-xl sm:text-2xl lg:text-3xl mb-2 text-gray-900">
+                  Welcome to Virtual Saree Try-On
+                </CardTitle>
+                <CardDescription className="text-sm sm:text-base text-gray-600">
+                  Create a new session to start trying on sarees virtually for your customers.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 bg-white">
+                <Button
                   onClick={() => document.querySelector('[data-create-tab]')?.click()}
-                  className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors"
+                  size="lg"
+                  className="w-full sm:w-auto min-w-[200px] bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-md"
                 >
                   Create Your First Session
-                </button>
+                </Button>
                 {session?.user?.role === 'ADMIN' && (
-                  <Link href="/admin">
-                    <Button variant="outline" className="px-6 py-3">
+                  <Link href="/admin" className="w-full sm:w-auto">
+                    <Button variant="outline" size="lg" className="w-full sm:w-auto min-w-[200px] border-gray-300 text-gray-700 hover:bg-gray-50">
                       Admin Panel
                     </Button>
                   </Link>
                 )}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           </div>
         )}
       </div>
